@@ -2,8 +2,7 @@
 
 Our fork of mobx-state-tree, published to npm and consumed by JBrowse, its
 plugins and out-of-tree apps such as Apollo3, so a green suite here is not a
-compatibility story. Docs are in `agent-docs/`; its `CLAUDE.md` says what goes
-where.
+compatibility story. Docs are in `agent-docs/`.
 
 - **Verify as CI does:**
   `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test-ci`.
