@@ -506,7 +506,13 @@ export abstract class ComplexType<C, S, T> extends BaseType<
   abstract getChildren(node: this["N"]): ReadonlyArray<AnyNode>
   abstract getChildNode(node: this["N"], key: string): AnyNode
   abstract getChildType(propertyName?: string): IAnyType
-  abstract initializeChildNodes(node: this["N"], snapshot: any): IChildNodesMap
+  // fills `childNodes` in as it goes, so the children built before one throws
+  // can be discarded
+  abstract initializeChildNodes(
+    node: this["N"],
+    childNodes: IChildNodesMap,
+    snapshot: any
+  ): void
   abstract removeChild(node: this["N"], subpath: string): void
 
   isMatchingSnapshotId(current: this["N"], snapshot: C): boolean {
@@ -517,8 +523,13 @@ export abstract class ComplexType<C, S, T> extends BaseType<
     )
   }
 
-  private tryToReconcileNode(current: this["N"], newValue: C | T) {
-    if (current.isDetaching) {
+  private tryToReconcileNode(
+    current: this["N"],
+    newValue: C | T,
+    parent: AnyObjectNode
+  ) {
+    // a replacement that failed leaves the node it killed in a live parent
+    if (current.isDetaching || (!current.isAlive && parent.isAlive)) {
       return false
     }
     if ((current.snapshot as any) === newValue) {
@@ -549,7 +560,7 @@ export abstract class ComplexType<C, S, T> extends BaseType<
     parent: AnyObjectNode,
     subpath: string
   ): this["N"] {
-    const nodeReconciled = this.tryToReconcileNode(current, newValue)
+    const nodeReconciled = this.tryToReconcileNode(current, newValue, parent)
     if (nodeReconciled) {
       current.setParent(parent, subpath)
       return current

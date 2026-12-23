@@ -55,7 +55,8 @@ export class ScalarNode<C, S, T> extends BaseNode<C, S, T> {
     const parentChanged = this.parent !== newParent
     const subpathChanged = this.subpath !== subpath
 
-    if (!parentChanged && !subpathChanged) {
+    // a dead node keeps its value, so writing that value to its slot reuses it
+    if ((!parentChanged && !subpathChanged) || !this.isAlive) {
       return
     }
 

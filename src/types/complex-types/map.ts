@@ -38,6 +38,7 @@ import {
   assertIsType,
   cannotDetermineSubtype,
   createObjectNode,
+  discardBuilt,
   devMode,
   escapeJsonPath,
   fail,
@@ -305,19 +306,17 @@ export class MapType<IT extends IAnyType> extends ComplexType<
 
   initializeChildNodes(
     objNode: this["N"],
+    childNodes: IChildNodesMap,
     initialSnapshot: this["C"] = {}
-  ): IChildNodesMap {
+  ): void {
     const subType = (objNode.type as this)._subType
-    const result: IChildNodesMap = {}
     Object.keys(initialSnapshot).forEach(name => {
       setOwn(
-        result,
+        childNodes,
         name,
         subType.instantiate(objNode, name, undefined, initialSnapshot[name])
       )
     })
-
-    return result
   }
 
   createNewInstance(childNodes: IChildNodesMap): this["T"] {
@@ -376,6 +375,7 @@ export class MapType<IT extends IAnyType> extends ComplexType<
           const current = node.getChildNode(key)
           const reconciled = subType.reconcile(current, newValue, node, key)
           mapType.processIdentifier(
+            node,
             key,
             reconciled,
             reconciled !== current && !isStateTreeNode(newValue)
@@ -390,6 +390,7 @@ export class MapType<IT extends IAnyType> extends ComplexType<
           mapType.assertStorableUnder(key, newValue)
           change.newValue = subType.instantiate(node, key, undefined, newValue)
           mapType.processIdentifier(
+            node,
             key,
             change.newValue,
             !isStateTreeNode(newValue)
@@ -438,6 +439,7 @@ export class MapType<IT extends IAnyType> extends ComplexType<
   // `built`: the node was made from a snapshot for this write, and nothing can
   // reach it once the write is refused
   private processIdentifier(
+    mapNode: this["N"],
     expected: string,
     node: AnyNode,
     built: boolean
@@ -449,7 +451,7 @@ export class MapType<IT extends IAnyType> extends ComplexType<
       const identifier = node.identifier
       if (identifier !== null && identifier !== expected) {
         if (built) {
-          node.die()
+          discardBuilt(mapNode, [node])
         }
         throw fail(mismatchedKeyError(identifier, expected))
       }

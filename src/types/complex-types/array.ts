@@ -35,6 +35,7 @@ import {
   assertIsType,
   convertChildNodesToArray,
   createObjectNode,
+  discardBuilt,
   fail,
   getContextForPath,
   getStateTreeNode,
@@ -140,15 +141,19 @@ export class ArrayType<IT extends IAnyType> extends ComplexType<
 
   initializeChildNodes(
     objNode: this["N"],
+    childNodes: IChildNodesMap,
     snapshot: this["C"] = []
-  ): IChildNodesMap {
+  ): void {
     const subType = (objNode.type as this)._subType
-    const result: IChildNodesMap = {}
     snapshot.forEach((item, index) => {
       const subpath = `${index}`
-      result[subpath] = subType.instantiate(objNode, subpath, undefined, item)
+      childNodes[subpath] = subType.instantiate(
+        objNode,
+        subpath,
+        undefined,
+        item
+      )
     })
-    return result
   }
 
   createNewInstance(childNodes: IChildNodesMap): this["T"] {
@@ -461,8 +466,8 @@ function reconcileArrayChildren<TT>(
   // nodes built here from snapshots, which nothing else can reach if a later
   // value throws and mobx drops the change
   let built: AnyNode[] | undefined
-  // parentless instances this write tried to attach, with the environment each had
-  let adopted: [AnyObjectNode, unknown][] | undefined
+  // parentless instances this write tried to attach
+  let adopted: AnyObjectNode[] | undefined
 
   try {
     for (let i = 0; i < newValues.length; i++) {
@@ -493,18 +498,23 @@ function reconcileArrayChildren<TT>(
         }
         nothingChanged = false
         const orphan = orphanOf(newValue)
-        const environment = orphan?.environment
         if (orphan) {
-          ;(adopted ??= []).push([orphan, environment])
+          ;(adopted ??= []).push(orphan)
         }
         const node = valueAsNode(childType, parent, newPath, newValue)
-        if (!orphan && !isStateTreeNode(newValue)) {
+        if (isBuilt(node, newValue)) {
           ;(built ??= []).push(node)
         }
         result.push(node)
       } else if (areSame(oldNode, newValue)) {
         claimed[next] = 1
-        result.push(valueAsNode(childType, parent, newPath, newValue, oldNode))
+        const node = valueAsNode(childType, parent, newPath, newValue, oldNode)
+        // a union's dispatcher can move the element to another member
+        if (node !== oldNode) {
+          nothingChanged = false
+          ;(built ??= []).push(node)
+        }
+        result.push(node)
       } else {
         nothingChanged = false
         // a single-element write scans one node, cheaper than building an index
@@ -521,35 +531,31 @@ function reconcileArrayChildren<TT>(
           oldMatch = oldNodes[j]
         }
         const orphan = oldMatch ? undefined : orphanOf(newValue)
-        const environment = orphan?.environment
         if (orphan) {
-          ;(adopted ??= []).push([orphan, environment])
+          ;(adopted ??= []).push(orphan)
         }
         const node = valueAsNode(childType, parent, newPath, newValue, oldMatch)
-        if (!orphan && !oldMatch && !isStateTreeNode(newValue)) {
+        if (node !== oldMatch && isBuilt(node, newValue)) {
           ;(built ??= []).push(node)
         }
         result.push(node)
       }
     }
   } catch (e) {
-    built?.forEach(node => node.die())
-    adopted?.forEach(([node, environment]) => {
-      if (!node.parent) {
-        node.environment = environment
-        return
-      }
-      // a node already stored here was re-added by a write that succeeded
-      if (node.parent !== parent || parent.getChildren().includes(node)) {
-        return
-      }
-      try {
-        node.clearParent(false)
-        node.environment = environment
-      } catch {
-        // the write's own error is the one to report
-      }
+    if (built) {
+      discardBuilt(parent, built)
+    }
+    adopted?.forEach(node => {
+      node.undoAttach(parent)
     })
+    // the nodes it was going to move are back at their old index
+    if (parent.isAlive) {
+      parent.getChildren().forEach((node, i) => {
+        if (node.parent === parent) {
+          node.setParent(parent, `${i}`)
+        }
+      })
+    }
     throw e
   }
 
@@ -611,6 +617,11 @@ function assertInsertable(
       ;(seen ??= new Map()).set(node, i)
     }
   }
+}
+
+// a scalar node is built even from an instance, which a reference is given
+function isBuilt(node: AnyNode, value: unknown) {
+  return !(node instanceof ObjectNode && isStateTreeNode(value))
 }
 
 function orphanOf(value: unknown): AnyObjectNode | undefined {

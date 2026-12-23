@@ -106,6 +106,55 @@ function sameEntries(a: unknown, b: unknown): boolean {
   )
 }
 
+// for a write that has thrown already, whose own error is the one to report
+function dieQuietly(node: AnyNode): void {
+  try {
+    node.die()
+  } catch {
+    if (node.isAlive) {
+      node.finalizeDeath()
+    }
+  }
+}
+
+function discardChildren(
+  parent: AnyObjectNode,
+  children: readonly AnyNode[]
+): void {
+  for (const child of children) {
+    if (child instanceof ObjectNode) {
+      child.discard(parent)
+    } else {
+      dieQuietly(child)
+    }
+  }
+}
+
+/**
+ * @internal
+ * @hidden
+ * Undoes the nodes a write built for `parent` before it threw. None of them is
+ * an instance the write was given, so one that has been a root came from a
+ * default function and dies like any other.
+ */
+export function discardBuilt(
+  parent: AnyObjectNode,
+  nodes: readonly AnyNode[]
+): void {
+  // a hook may have moved one on, or stored it by a write that succeeded
+  const stored = new Set(parent.isAlive ? parent.getChildren() : [])
+  for (const node of nodes) {
+    if (stored.has(node) || node.parent !== parent) {
+      continue
+    }
+    if (node instanceof ObjectNode && !node.identifierCache) {
+      node.discard(parent)
+    } else {
+      dieQuietly(node)
+    }
+  }
+}
+
 type InternalEventHandlers<S> = {
   [InternalEvents.Dispose]: IDisposer
   [InternalEvents.Patch]: (patch: IJsonPatch, reversePatch: IJsonPatch) => void
@@ -132,6 +181,8 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
   // recreating it from its post-processed snapshot has to go through the
   // processor. Only processor-wrapped nodes carry the slot.
   declare snapshotProcessorType?: IAnyType
+  // the environment this node had as a root, for a write that hands it back
+  declare private _ownEnvironment?: unknown
   declare private _postProcessor?: (snapshot: any) => any
 
   private _applyPatches?: (patches: ReadonlyArray<IJsonPatch>) => void
@@ -197,41 +248,45 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
       this.identifierCache = new IdentifierCache()
     }
 
-    this._childNodes = complexType.initializeChildNodes(
-      this,
-      this._initialSnapshot
-    )
+    const childNodes: IChildNodesMap = {}
+    try {
+      complexType.initializeChildNodes(this, childNodes, this._initialSnapshot)
+      this._childNodes = childNodes
 
-    // identifier can not be changed during lifecycle of a node
-    // so we safely can read it from initial snapshot
-    this.identifier = null
-    this.unnormalizedIdentifier = null
-    if (this.identifierAttribute && this._initialSnapshot) {
-      let id = (this._initialSnapshot as any)[this.identifierAttribute]
-      if (id === undefined) {
-        // try with the actual node if not (for optional identifiers)
-        const childNode = this._childNodes[this.identifierAttribute]
-        if (childNode) {
-          id = childNode.value
+      // identifier can not be changed during lifecycle of a node
+      // so we safely can read it from initial snapshot
+      this.identifier = null
+      this.unnormalizedIdentifier = null
+      if (this.identifierAttribute && this._initialSnapshot) {
+        let id = (this._initialSnapshot as any)[this.identifierAttribute]
+        if (id === undefined) {
+          // try with the actual node if not (for optional identifiers)
+          const childNode = this._childNodes[this.identifierAttribute]
+          if (childNode) {
+            id = childNode.value
+          }
         }
+
+        if (typeof id !== "string" && typeof id !== "number") {
+          throw fail(
+            `Instance identifier '${this.identifierAttribute}' for type '${this.type.name}' must be a string or a number`
+          )
+        }
+
+        // normalize internal identifier to string
+        this.identifier = normalizeIdentifier(id)
+        this.unnormalizedIdentifier = id
       }
 
-      if (typeof id !== "string" && typeof id !== "number") {
-        throw fail(
-          `Instance identifier '${this.identifierAttribute}' for type '${this.type.name}' must be a string or a number`
-        )
+      // addNodeToCache no-ops without an identifier attribute, and reaching the
+      // root to ask it is a walk up the whole parent chain
+      if (this.identifierAttribute) {
+        const cache = parent ? parent.assertAttachable() : this.identifierCache!
+        cache.addNodeToCache(this)
       }
-
-      // normalize internal identifier to string
-      this.identifier = normalizeIdentifier(id)
-      this.unnormalizedIdentifier = id
-    }
-
-    // addNodeToCache no-ops without an identifier attribute, and reaching the
-    // root to ask it is a walk up the whole parent chain
-    if (this.identifierAttribute) {
-      const cache = parent ? parent.assertAttachable() : this.identifierCache!
-      cache.addNodeToCache(this)
+    } catch (e) {
+      discardChildren(this, Object.values(childNodes))
+      throw e
     }
   }
 
@@ -395,11 +450,11 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     const previousState = this.state
     this.state = NodeLifeCycle.DETACHING
 
-    const root = this.root
-    const newEnv = root.environment
-    const newIdCache = root.identifierCache!.splitCache(this)
-
     try {
+      const root = this.root
+      const newEnv = root.environment
+      const newIdCache = root.identifierCache!.splitCache(this)
+
       if (removeFromParent) {
         this.parent.removeChild(this.subpath)
       }
@@ -485,14 +540,72 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
 
     if (parentChanged) {
       this.assertAttachable()
-      this.environment = undefined // will use root's
-      newParent.assertAttachable().mergeCache(this)
-      this.baseSetParent(newParent, subpath)
-      this.fireHook(Hook.afterAttach)
+      this._ownEnvironment = this.environment
+      try {
+        this.environment = undefined // will use root's
+        newParent.assertAttachable().mergeCache(this)
+        this.baseSetParent(newParent, subpath)
+        this.fireHook(Hook.afterAttach)
+      } catch (e) {
+        if (this.parent) {
+          this.undoAttach(newParent)
+        } else {
+          this.environment = this._ownEnvironment
+        }
+        throw e
+      }
     } else if (subpathChanged) {
       // moving to a new subpath on the same parent
       this.baseSetParent(this.parent, subpath)
     }
+  }
+
+  /**
+   * @internal
+   * @hidden
+   * Makes this node its own root again, with the environment it had, when the
+   * write that attached it to `parent` throws before `parent` stores it.
+   */
+  undoAttach(parent: AnyObjectNode): void {
+    try {
+      // a hook may have moved it on, or stored it here by a write that succeeded
+      const stored = parent.isAlive && parent.getChildren().includes(this)
+      if (this.parent === parent && !stored) {
+        this.clearParent(false)
+        this.environment = this._ownEnvironment
+      }
+    } catch {
+      // the write's own error is the one to report
+    }
+  }
+
+  /**
+   * @internal
+   * @hidden
+   * Undoes a node built for `parent`, which is not going to store it. One that
+   * nothing has read dies without hooks. An instance the snapshot held has been
+   * a root, unlike a node built from the snapshot, and is handed back.
+   */
+  discard(parent: AnyObjectNode): void {
+    if (this.parent !== parent) {
+      return // a hook moved it on
+    }
+    if (this.identifierCache) {
+      try {
+        this.clearParent(false)
+        this.environment = this._ownEnvironment
+      } catch {
+        // the write's own error is the one to report
+      }
+      return
+    }
+    if (this._observableInstanceState === ObservableInstanceLifecycle.CREATED) {
+      dieQuietly(this)
+      return
+    }
+    discardChildren(this, Object.values(this._childNodes))
+    this.root.identifierCache?.notifyDied(this)
+    this.baseFinalizeDeath()
   }
 
   protected fireHook(name: Hook): void {
@@ -826,7 +939,10 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
   finalizeDeath(): void {
     // invariant: not called directly but from "die"
     this.getChildren().forEach(node => {
-      node.finalizeDeath()
+      // a replacement that failed leaves the node it killed in its slot
+      if (node.isAlive) {
+        node.finalizeDeath()
+      }
     })
     this.root.identifierCache!.notifyDied(this)
 

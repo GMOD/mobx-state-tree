@@ -815,20 +815,19 @@ export class ModelType<
 
   initializeChildNodes(
     objNode: this["N"],
+    childNodes: IChildNodesMap,
     initialSnapshot: any = {}
-  ): IChildNodesMap {
+  ): void {
     const type = objNode.type as this
     const properties = type.properties
-    const result: IChildNodesMap = {}
     for (const name of type.propertyNames) {
-      result[name] = properties[name]!.instantiate(
+      childNodes[name] = properties[name]!.instantiate(
         objNode,
         name,
         undefined,
         initialSnapshot[name]
       )
     }
-    return result
   }
 
   createNewInstance(childNodes: IChildNodesMap): this["T"] {

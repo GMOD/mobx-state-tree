@@ -105,7 +105,7 @@ export class IdentifierCache {
       return newCache
     }
     const moveSubtree = (node: AnyNode) => {
-      if (!(node instanceof ObjectNode)) {
+      if (!(node instanceof ObjectNode) || !node.isAlive) {
         return
       }
       if (

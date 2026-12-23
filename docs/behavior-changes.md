@@ -7,6 +7,8 @@ Each bullet names a case where upstream throws, leaks, hangs or corrupts and thi
 - An array insertion, identified-map write, reassignment of a node that lives elsewhere, or `detach()` on a protected tree checks its preconditions before it kills, adopts or detaches anything.
 - Upstream acted first and refused afterwards, which left ghost identifiers in the cache and dead nodes in live trees.
 - An attach that can never work (a dead node, or an ancestor of the target) throws a clear error before the tree changes, not a raw `TypeError`.
+- A write that throws partway, from an `afterAttach`, a preprocessor or a bad value with type checking off, takes back what it had added. An instance given to it is its own root again and can be written again, unless a hook had already read the value that held it. A live value it was replacing is dead by then and stays dead.
+- An array whose write throws keeps each element at its index, so a later `detach` or `destroy` removes the element it was given.
 
 ## Death and lifecycle
 
