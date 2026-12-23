@@ -1,11 +1,14 @@
 import {
   type AnyObjectNode,
+  ArrayType,
   BaseType,
+  ComplexType,
   type ExtractCSTWithSTN,
   type IAnyType,
   type IType,
   type IValidationContext,
   type IValidationResult,
+  ObjectNode,
   TypeFlags,
   asModelType,
   assertIsType,
@@ -102,12 +105,36 @@ export class OptionalValue<
   ): this["N"] {
     return this._subtype.reconcile(
       current,
-      !this.optionalValues.includes(newValue) && this._subtype.is(newValue)
+      !this.optionalValues.includes(newValue) &&
+        this.isValidUpdate(current, newValue)
         ? newValue
         : this.getDefaultInstanceOrSnapshot(),
       parent,
       subpath
     )
+  }
+
+  /**
+   * `is(newValue)` without re-validating what `current` already holds. A
+   * complex type keeps a node given its own current snapshot, so validating
+   * one could only replace live state with the default.
+   */
+  private isValidUpdate(current: this["N"], newValue: unknown): boolean {
+    const subtype: IAnyType = this._subtype
+    if (
+      subtype instanceof ComplexType &&
+      current instanceof ObjectNode &&
+      current.type === subtype &&
+      !current.isDetaching
+    ) {
+      return (
+        current.snapshot === newValue ||
+        (subtype instanceof ArrayType
+          ? subtype.isValidUpdate(current, newValue)
+          : subtype.is(newValue))
+      )
+    }
+    return subtype.is(newValue)
   }
 
   getDefaultInstanceOrSnapshot(): this["C"] | this["T"] {

@@ -66,14 +66,14 @@ an invalidation watch.
 
 ## Slower than needed
 
-- **An optional prop validates the whole new value on every reconcile.**
-  `OptionalValue.reconcile` (`src/types/utility-types/optional.ts:105`) calls
-  `subtype.is(newValue)`. Moving one of 100 pages with `applySnapshot` took
-  16.8 ms against 0.24 ms on upstream 9.0.0, with 82% of the time in
-  `isValidSnapshot` (`scripts/ab-editor.mjs`). Upstream avoids it with a
-  validation cache that ADR 0001 removed as unsound. A candidate fix skips
-  `is()` when the value is the live node's current snapshot. Only undo, redo
-  and session load reach this path in JBrowse.
+- **An optional prop validates every changed element on reconcile.**
+  `OptionalValue.isValidUpdate` (`src/types/utility-types/optional.ts`) skips
+  elements that are already their child's current snapshot, but only in an array
+  of identified plain models. Maps, unions and unidentified models still
+  validate in full, and a changed element is validated again at each nested
+  optional array. Undoing 600 changed elements takes 61 ms against 29 ms on
+  upstream 9.0.0 (`scripts/ab-editor.mjs`), whose validation cache ADR 0001
+  removed as unsound.
 - **A write builds its patch's snapshots before checking for a listener.**
   `didChange` in `model.ts`, `array.ts` and `map.ts` reads
   `change.newValue.snapshot` and passes it to `emitPatch`, which then finds no

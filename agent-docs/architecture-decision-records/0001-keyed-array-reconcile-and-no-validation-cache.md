@@ -50,11 +50,21 @@ a JBrowse config schema).
 `preProcessSnapshot`; during a union scan, `is()` is the type guard that stops a
 subtype's preprocessor from running on a different subtype's snapshot.
 
+Since December 2026 `areSame` does check the id first when the old node's
+reconciliation type is itself a `ModelType`, whose id match only reads a
+property. Every other type still runs `is()` first.
+
 That is why the O(n) path is gated to plain model element types with an
 identifier — `childType instanceof ModelType && childType.identifierAttribute`.
 Union, `snapshotProcessor` and `late` element types stay on the scan deliberately.
 
 ## Consequences
+
+Removing the cache also cost more than was measured here: `OptionalValue.reconcile`
+validates the whole new value, so moving one child of an optional array by
+snapshot re-validated every sibling. Found in October 2026 against upstream
+9.0.0; fixed in December by comparing each element with the live child's current
+snapshot, which cannot go stale the way the cache did.
 
 One path remains O(n²), known and judged lower priority than the risk of
 changing it. The other one this ADR originally listed is gone:

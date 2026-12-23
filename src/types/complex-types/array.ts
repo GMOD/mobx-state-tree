@@ -44,6 +44,7 @@ import {
   isPlainObject,
   isStateTreeNode,
   isType,
+  isValidIdentifier,
   ModelType,
   unwrapType,
   mobxShallow,
@@ -343,6 +344,51 @@ export class ArrayType<IT extends IAnyType> extends ComplexType<
       }
     }
     return typeCheckSuccess()
+  }
+
+  /**
+   * `is(value)`, except that an element which is already the current snapshot
+   * of the child with its identifier is not validated again: reconciling keeps
+   * that child as it is. Limited to identified plain models, where the id
+   * decides which child an element is reconciled with. Each child vouches for
+   * one element: a repeat, or a child also present live, builds a new node and
+   * so needs validating.
+   */
+  isValidUpdate(node: this["N"], value: any): boolean {
+    const subType: IAnyType = this._subType
+    const idAttribute =
+      subType instanceof ModelType ? subType.identifierAttribute : undefined
+    if (!idAttribute || isStateTreeNode(value) || !isArray(value)) {
+      return this.is(value)
+    }
+    const byId = new Map<string, AnyObjectNode>()
+    for (const child of node.getChildren()) {
+      if (child instanceof ObjectNode && child.identifier !== null) {
+        byId.set(child.identifier, child)
+      }
+    }
+    for (const item of value) {
+      if (isStateTreeNode(item)) {
+        const { identifier } = getStateTreeNode(item)
+        if (identifier !== null) {
+          byId.delete(identifier)
+        }
+      }
+    }
+    // for-of visits the holes of a sparse array, which `every` skips
+    for (const item of value) {
+      const id =
+        isPlainObject(item) && !isStateTreeNode(item)
+          ? item[idAttribute]
+          : undefined
+      const key = isValidIdentifier(id) ? normalizeIdentifier(id) : undefined
+      if (key !== undefined && byId.get(key)?.snapshot === item) {
+        byId.delete(key)
+      } else if (!subType.is(item)) {
+        return false
+      }
+    }
+    return true
   }
 
   getDefaultSnapshot(): this["C"] {
@@ -789,6 +835,19 @@ function areSame(oldNode: AnyNode, newValue: any): boolean {
   }
 
   const oldNodeType = oldNode.getReconciliationType()
+  // A plain model matches ids by reading one property, so a mismatch skips the
+  // deep `is()`. Any other type keeps `is()` first: a snapshotProcessor's id
+  // match runs the user's preprocessor, which `is()` guards (ADR 0001). So does
+  // a model whose own preprocessor may write the id into the snapshot, and a
+  // value whose id cannot be compared.
+  if (
+    oldNodeType instanceof ModelType &&
+    !oldNodeType.preProcessor &&
+    isValidIdentifier(newValue[oldNode.identifierAttribute]) &&
+    !oldNodeType.isMatchingSnapshotId(oldNode, newValue)
+  ) {
+    return false
+  }
   // new value is a snapshot with the correct identifier
   return (
     oldNodeType.is(newValue) &&
