@@ -235,7 +235,15 @@ export type ExtractCFromProps<P extends ModelProperties> = {
 export type _OverrideProps<
   PA extends ModelProperties,
   PB extends ModelProperties
-> = Omit<PA, keyof PB> & PB
+> = {
+  // `keyof (PA & PB)`, not `keyof PA | keyof PB`: it visits a declared key
+  // beside an index signature, which the union would absorb it into
+  [K in keyof (PA & PB)]: K extends keyof PB
+    ? PB[K]
+    : K extends keyof PA
+      ? PA[K]
+      : never
+}
 
 /** @hidden */
 export type _IsAny<T> = 0 extends 1 & T ? true : false
