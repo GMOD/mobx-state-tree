@@ -459,7 +459,9 @@ export class MapType<IT extends IAnyType> extends ComplexType<
   override getSnapshot(node: this["N"]): this["S"] {
     const res: any = {}
     node.getChildren().forEach(childNode => {
-      setOwn(res, childNode.subpath, childNode.snapshot)
+      // the death snapshot is taken after the children died and lost their path
+      const key = childNode.subpathUponDeath ?? childNode.subpath
+      setOwn(res, key, childNode.snapshot)
     })
     return res
   }

@@ -11,7 +11,8 @@ import {
   SnapshotOut,
   IJsonPatch,
   IAnyModelType,
-  detach
+  detach,
+  destroy
 } from "../../src"
 
 const createTestFactories = () => {
@@ -641,5 +642,22 @@ describe("a map key named __proto__", () => {
     applySnapshot(store, { m: {} })
     expect(patches).toEqual([{ op: "remove", path: "/m/__proto__" }])
     expect(store.m.size).toBe(0)
+  })
+})
+
+test("a map that died keeps its keys in its last snapshot", () => {
+  const Store = types.model({
+    numbers: types.map(types.number),
+    items: types.map(types.model({ n: 0 }))
+  })
+  const store = Store.create({ numbers: { a: 1 }, items: { x: { n: 1 } } })
+  unprotect(store)
+  // written after any snapshot was taken, so the last one is made at death
+  store.numbers.set("b", 2)
+  store.items.set("y", { n: 2 })
+  destroy(store)
+  expect(getSnapshot(store)).toEqual({
+    numbers: { a: 1, b: 2 },
+    items: { x: { n: 1 }, y: { n: 2 } }
   })
 })
