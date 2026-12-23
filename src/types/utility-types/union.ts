@@ -486,15 +486,17 @@ export class Union extends BaseType<any, any, any> {
     //   discriminated; otherwise a catch-all could still accept the value, so
     //   fall through to full validation.
     const isSnapshotObject = isPlainObject(value) && !isStateTreeNode(value)
+    let candidate: IAnyType | undefined
+    let candidateErrors: IValidationResult | undefined
     if (isSnapshotObject) {
       const discriminator = (value as { type?: unknown }).type
       if (typeof discriminator === "string") {
-        const candidate = this._findCandidateByTypeDiscriminator(discriminator)
+        candidate = this._findCandidateByTypeDiscriminator(discriminator)
         if (candidate) {
-          const errors = candidate.validate(value, context)
-          const cleanAndUnique = errors.length === 0 && this._eager
+          candidateErrors = candidate.validate(value, context)
+          const cleanAndUnique = candidateErrors.length === 0 && this._eager
           if (cleanAndUnique || this.allMembersDiscriminated()) {
-            return errors
+            return candidateErrors
           }
         }
       }
@@ -512,7 +514,12 @@ export class Union extends BaseType<any, any, any> {
     const allErrors: IValidationResult[] = []
     let applicableTypes = 0
     for (const type of typesToValidate) {
-      const errors = type.validate(value, context)
+      // validating the candidate a second time would double the work at every
+      // level of a recursive union
+      const errors =
+        candidateErrors && type === candidate
+          ? candidateErrors
+          : type.validate(value, context)
       if (errors.length === 0) {
         if (this._eager) {
           return typeCheckSuccess()

@@ -896,3 +896,29 @@ describe("with type checking off", () => {
     expect(value.n).toBe("wide")
   })
 })
+
+test("a recursive union validates each level of a snapshot once", () => {
+  let checks = 0
+  const Leaf = types.refinement(types.string, value => {
+    checks++
+    return value === "good"
+  })
+  const Branch: IAnyType = types.model("Branch", {
+    type: types.literal("Branch"),
+    leaf: types.maybe(Leaf),
+    child: types.maybe(types.late(() => Node))
+  })
+  const Untagged = types.model("Untagged", { other: types.string })
+  const Node: IAnyType = types.union(Branch, Untagged)
+
+  const nested = (depth: number): unknown =>
+    depth === 0
+      ? { type: "Branch", leaf: "bad" }
+      : { type: "Branch", child: nested(depth - 1) }
+  const checksAt = (depth: number) => {
+    checks = 0
+    expect(Node.is(nested(depth))).toBe(false)
+    return checks
+  }
+  expect(checksAt(8)).toBe(checksAt(1))
+})
