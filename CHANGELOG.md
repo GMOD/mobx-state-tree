@@ -1,3 +1,10 @@
+## [7.0.1](https://github.com/GMOD/mobx-state-tree/compare/v7.0.0...v7.0.1) (2026-12-23)
+
+### Bug Fixes
+
+- A write that throws partway takes back what it added ([519dbd9](https://github.com/GMOD/mobx-state-tree/commit/519dbd9bb8792dd0f95d9093aef410013b40705e))
+- An instance in a never-read parent updates the snapshots above it ([2d935c0](https://github.com/GMOD/mobx-state-tree/commit/2d935c00a9ba3eaa1d34b3a90f912f11976e2f0e))
+
 ## [7.0.0](https://github.com/GMOD/mobx-state-tree/compare/v6.10.1...v7.0.0) (2026-12-23)
 
 ### Bug Fixes
