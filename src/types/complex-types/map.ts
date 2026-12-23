@@ -218,7 +218,7 @@ class MSTMap<IT extends IAnyType> extends ObservableMap<string, any> {
         // try again but this time after creating a node for the value
         // since it might be an optional identifier
         return this.put(
-          mapType.getChildType().create(value, mapNode.environment)
+          mapType.getChildType().create(value, mapNode.root.environment)
         )
       }
       const key = normalizeIdentifier(id)

@@ -313,3 +313,27 @@ test("#1231", () => {
     expect.fail(`\n${fails.join("\n")}`)
   }
 })
+
+test("map.put gives a value with an optional identifier the tree's environment", () => {
+  const seen: unknown[] = []
+  let nextId = 0
+  const Item = types
+    .model("Item", {
+      id: types.optional(types.identifier, () => `item${nextId++}`)
+    })
+    .actions(self => ({
+      afterCreate() {
+        seen.push(getEnv(self))
+      }
+    }))
+  const Store = types.model("Store", {
+    nested: types.model({ items: types.map(Item) })
+  })
+  const env = { name: "env" }
+  const store = Store.create({ nested: { items: {} } }, env)
+  unprotect(store)
+
+  const item = store.nested.items.put({})
+  expect(getEnv(item)).toBe(env)
+  expect(seen).toEqual([env])
+})
