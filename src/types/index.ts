@@ -4,7 +4,6 @@ import {
   array,
   boolean,
   compose,
-  custom,
   enumeration,
   finite,
   float,
@@ -13,7 +12,6 @@ import {
   identifierNumber,
   integer,
   late,
-  lazy,
   literal,
   map,
   maybe,
@@ -26,7 +24,6 @@ import {
   reference,
   refinement,
   safeReference,
-  resilient,
   snapshotProcessor,
   string,
   undefinedType,
@@ -37,7 +34,6 @@ export const types = {
   enumeration,
   model,
   compose,
-  custom,
   reference,
   safeReference,
   union,
@@ -60,9 +56,7 @@ export const types = {
   identifier,
   identifierNumber,
   late,
-  lazy,
   undefined: undefinedType,
   null: nullType,
-  snapshotProcessor,
-  resilient
+  snapshotProcessor
 }

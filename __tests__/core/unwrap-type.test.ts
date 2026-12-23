@@ -36,9 +36,6 @@ describe("getWrappedType", () => {
   test("has nothing to report for a type that picks its type per value", () => {
     expect(getWrappedType(types.union(M, types.string))).toBeUndefined()
     expect(getWrappedType(types.maybe(M))).toBeUndefined()
-    expect(
-      getWrappedType(types.resilient(M, types.frozen(), () => ({})))
-    ).toBeUndefined()
   })
 
   test("has nothing to report for a type that wraps nothing", () => {
@@ -141,17 +138,6 @@ describe("reflection through wrappers", () => {
       M,
       types.string
     ])
-  })
-
-  test("getUnionSubtypes does not mistake a resilient type for a union", () => {
-    const resilient = types.resilient(
-      types.union(M, types.string),
-      types.frozen(),
-      () => ({})
-    )
-    expect(() => getUnionSubtypes(resilient)).toThrow(
-      "could not extract subtypes from union type"
-    )
   })
 })
 

@@ -49,9 +49,7 @@ export enum TypeFlags {
   Null = 1 << 15,
   Undefined = 1 << 16,
   Integer = 1 << 17,
-  Custom = 1 << 18,
   SnapshotProcessor = 1 << 19,
-  Lazy = 1 << 20,
   Finite = 1 << 21,
   Float = 1 << 22
 }
@@ -666,8 +664,8 @@ export function isType(value: unknown): value is IAnyType {
 /**
  * The one type a wrapper hands everything to: what an `optional`,
  * `stripDefault`, `refinement`, `snapshotProcessor` or (resolved) `late`
- * wraps. `undefined` for any other type, including a union or a `resilient`,
- * which pick a type per value.
+ * wraps. `undefined` for any other type, including a union, which picks a type
+ * per value.
  *
  * Resolves a `late` type's definition if it has not been read yet.
  */

@@ -147,26 +147,6 @@ describe.each([
   })
 })
 
-class Box {
-  constructor(readonly s: string) {}
-}
-const BoxType = types.custom<string, Box>({
-  name: "Box",
-  fromSnapshot: s => new Box(s),
-  toSnapshot: b => b.s,
-  isTargetType: (v): v is Box => v instanceof Box,
-  getValidationMessage: v => (typeof v === "string" ? "" : "not a string")
-})
-
-test("array(custom) keeps the instances it reuses on a reorder", () => {
-  const store = types.model({ a: types.array(BoxType) }).create({ a: initial })
-  unprotect(store)
-  const before = store.a.slice()
-  applySnapshot(store.a, ["e", "c", "x", "a", "c", "b"])
-  expect(store.a.map(b => b.s)).toEqual(["e", "c", "x", "a", "c", "b"])
-  expect(store.a.map(b => before.indexOf(b))).toEqual([4, 2, -1, 0, -1, 1])
-})
-
 test("array(reference) keeps its invalidation handlers across a reorder", () => {
   const log: string[] = []
   const Target = types.model({ id: types.identifier })

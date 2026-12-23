@@ -15,14 +15,11 @@ const METHODS_AND_INTERNAL_TYPES = stringToArray(`
     decorate,
     addMiddleware,
     isStateTreeNode,
-    extendInstance,
     flow,
     castFlowReturn,
     applyAction,
     onAction,
     recordActions,
-    createActionTrackingMiddleware,
-    createActionTrackingMiddleware2,
     setLivelinessChecking,
     getLivelinessChecking,
     getType,
@@ -112,7 +109,6 @@ const TYPES = stringToArray(`
     enumeration,
     model,
     compose,
-    custom,
     reference,
     safeReference,
     union,
@@ -135,11 +131,9 @@ const TYPES = stringToArray(`
     identifier,
     identifierNumber,
     late,
-    lazy,
     undefined,
     null,
-    snapshotProcessor,
-    resilient
+    snapshotProcessor
 `)
 
 test("correct api exposed", () => {

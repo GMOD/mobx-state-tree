@@ -1,6 +1,6 @@
 // Every interface a public signature returns or accepts has to be exported:
 // declaration emit can inline a type alias, but it has to name an interface,
-// and a consumer that exports e.g. a `types.resilient(...)` value otherwise
+// and a consumer that exports e.g. a `types.optional(...)` value otherwise
 // fails with TS4023. Checked by `pnpm test:types`.
 
 import {
@@ -8,7 +8,7 @@ import {
   type IHooks,
   type IHooksGetter,
   type IMSTArray,
-  type IResilientType,
+  type IOptionalIType,
   type IValidationContext,
   type IValidationContextEntry,
   type IValidationError,
@@ -17,11 +17,9 @@ import {
 
 const M = types.model({ id: types.identifier })
 
-const resilient: IResilientType<typeof M, typeof M> = types.resilient(
-  M,
-  M,
-  () => ({ id: "fallback" })
-)
+const optional: IOptionalIType<typeof M, [undefined]> = types.optional(M, {
+  id: "default"
+})
 
 const entry: IValidationContextEntry = { path: "", type: M }
 const context: IValidationContext = [entry]
@@ -31,4 +29,4 @@ const firstError: IValidationError | undefined = result[0]
 const hooks: IHooksGetter<IMSTArray<typeof M>> = (): IHooks => ({})
 const Hooked = types.array(M).hooks(hooks)
 
-console.log(resilient, firstError, Hooked)
+console.log(optional, firstError, Hooked)

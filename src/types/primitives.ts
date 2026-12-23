@@ -20,7 +20,6 @@ import type {
   IValidationResult
 } from "../internal.ts"
 
-// TODO: implement CoreType using types.custom ?
 /**
  * @internal
  * @hidden

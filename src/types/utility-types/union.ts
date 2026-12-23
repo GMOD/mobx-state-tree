@@ -8,7 +8,6 @@ import {
   type IValidationResult,
   Literal,
   ModelType,
-  Resilient,
   TypeFlags,
   type _NotCustomized,
   assertArg,
@@ -43,11 +42,10 @@ export interface UnionOptions {
 
 type AnyModelType = ModelType<any, any, any, any, any>
 
-// The model a member is meant for: the one under its wrappers, and for a
-// `resilient` member the one it tries first. Matching a snapshot to a member
-// (quick-match dispatch, discriminator scoping) keys on that model's props,
-// and real-world members are rarely bare models (jbrowse config schemas are
-// always optional(model) or optional(snapshotProcessor(model))).
+// The model a member is meant for: the one under its wrappers. Matching a
+// snapshot to a member keys on that model's props, and real-world members are
+// rarely bare models (jbrowse config schemas are always optional(model) or
+// optional(snapshotProcessor(model))).
 // Misses are cached too, unless the member holds a `late` type: that has no
 // subtype until its definition evaluates, so its miss must stay retryable.
 const intendedModelTypes = new WeakMap<IAnyType, AnyModelType | null>()
@@ -66,12 +64,7 @@ function resolveModelType(type: IAnyType): AnyModelType | undefined {
 
 function findIntendedModelType(type: IAnyType): AnyModelType | undefined {
   const unwrapped = unwrapType(type)
-  if (unwrapped instanceof ModelType) {
-    return unwrapped
-  }
-  return unwrapped instanceof Resilient
-    ? findIntendedModelType(unwrapped.primaryType)
-    : undefined
+  return unwrapped instanceof ModelType ? unwrapped : undefined
 }
 
 // The quick-match paths below already know a type carries TypeFlags.Literal,

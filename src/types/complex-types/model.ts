@@ -26,7 +26,6 @@ import {
   EMPTY_OBJECT,
   type FunctionWithFlag,
   isHookName,
-  type IAnyStateTreeNode,
   type IAnyType,
   type IChildNodesMap,
   type IJsonPatch,
@@ -67,9 +66,6 @@ import {
 
 const PRE_PROCESS_SNAPSHOT = "preProcessSnapshot"
 const POST_PROCESS_SNAPSHOT = "postProcessSnapshot"
-
-/** @internal @hidden */
-export const EXTEND_INSTANCE_ACTION = "@@extendInstance"
 
 /**
  * mobx's per-property `ObservableValue`: an atom we can `reportObserved()` plus
@@ -745,7 +741,21 @@ export class ModelType<
     VS extends object = {}
   >(fn: (self: Instance<this>) => { actions?: A; views?: V; state?: VS }) {
     const initializer = (self: Instance<this>) => {
-      this.applyExtension(self, fn(self), "The `extend` function")
+      const { actions, views, state, ...rest } = fn(self)
+      for (const key in rest) {
+        throw fail(
+          `The \`extend\` function should return an object with a subset of the fields 'actions', 'views' and 'state'. Found invalid key '${key}'`
+        )
+      }
+      if (state) {
+        this.instantiateVolatileState(self, state)
+      }
+      if (views) {
+        this.instantiateViews(self, views)
+      }
+      if (actions) {
+        this.instantiateActions(self, actions)
+      }
       return self
     }
     return this.cloneAndEnhance({ initializers: [initializer] })
@@ -757,59 +767,6 @@ export class ModelType<
       return self
     }
     return this.cloneAndEnhance({ initializers: [viewInitializer] })
-  }
-
-  /**
-   * @internal
-   * @hidden
-   * Materializes an additional actions/views/state extension onto an
-   * already-created instance, using the same machinery as `.extend()` runs at
-   * creation time. Powers {@link extendInstance}; callers must ensure the writes
-   * are permitted (see extendInstance, which runs this in an action context).
-   */
-  applyExtensionToInstance(
-    self: this["T"],
-    extension: { actions?: ModelActions; views?: object; state?: object }
-  ): void {
-    // a member redefining a property throws partway through and leaves the
-    // property unreadable, so refuse it before anything is installed
-    for (const members of [extension.views, extension.actions]) {
-      for (const key of members ? Object.getOwnPropertyNames(members) : []) {
-        if (Object.prototype.hasOwnProperty.call(this.properties, key)) {
-          throw fail(
-            `extendInstance cannot define '${key}': it is a property of ${this.name}`
-          )
-        }
-      }
-    }
-    this.applyExtension(self, extension, "extendInstance")
-  }
-
-  /**
-   * Materializes an `{ actions, views, state }` bundle onto an instance. Shared
-   * by `.extend()` (at creation time) and `applyExtensionToInstance` (on a live
-   * instance); `subject` only names the caller in the invalid-key error.
-   */
-  private applyExtension(
-    self: this["T"],
-    extension: { actions?: ModelActions; views?: object; state?: object },
-    subject: string
-  ): void {
-    const { actions, views, state, ...rest } = extension
-    for (const key in rest) {
-      throw fail(
-        `${subject} should return an object with a subset of the fields 'actions', 'views' and 'state'. Found invalid key '${key}'`
-      )
-    }
-    if (state) {
-      this.instantiateVolatileState(self, state)
-    }
-    if (views) {
-      this.instantiateViews(self, views)
-    }
-    if (actions) {
-      this.instantiateActions(self, actions)
-    }
   }
 
   private instantiateViews(self: this["T"], views: object): void {
@@ -1302,48 +1259,4 @@ export function isModelType(type: IAnyType): boolean {
 export function asModelType(type: IAnyType): IAnyModelType | undefined {
   const unwrapped = unwrapType(type)
   return unwrapped instanceof ModelType ? unwrapped : undefined
-}
-
-/**
- * `extendInstance` - attaches additional actions, views and volatile state to an
- * already-created model instance, using the same instantiation machinery as
- * `.extend()`. This enables lazily loading a model's views/actions chain: create
- * the model with only its base props (plus any critical-path members), then attach
- * the rest at runtime — e.g. from a dynamically imported module — without rebuilding
- * the type or re-hydrating the tree.
- *
- * The extension is applied inside an action context, so it works on protected trees.
- * Attached views are computeds (reactive, memoized) and attached actions get a full
- * MST action context, exactly like members declared in the original chain.
- *
- * Note: the attached members are NOT part of the instance's *static* type. If you
- * need them typed, declare the augmented shape separately (an `import type` of the
- * chain's return type is erased at build time, so it costs nothing in the bundle).
- *
- * @param instance a live model instance
- * @param fn receives the instance and returns `{ actions?, views?, state? }`
- * @returns the same instance
- */
-export function extendInstance<T extends IAnyStateTreeNode>(
-  instance: T,
-  fn: (self: T) => { actions?: ModelActions; views?: object; state?: object }
-): T {
-  if (!isStateTreeNode(instance)) {
-    throw fail("extendInstance expects a mobx-state-tree node")
-  }
-  const node = getStateTreeNode(instance)
-  const type: IAnyType = node.type
-  if (!(type instanceof ModelType)) {
-    throw fail("extendInstance can only be used on model instances")
-  }
-  // Views/actions/volatile are installed via defineProperty + makeObservable — the
-  // same "add" operations the initializers perform at creation, before the
-  // write-protection interceptor is attached (see finalizeNewInstance). On a live
-  // instance that interceptor is already active, so run the attach inside an action
-  // context: isRunningAction() then short-circuits assertWritable.
-  const attach = createActionInvoker(node, EXTEND_INSTANCE_ACTION, (() => {
-    type.applyExtensionToInstance(instance, fn(instance))
-  }) as FunctionWithFlag)
-  attach()
-  return instance
 }
