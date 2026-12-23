@@ -42,8 +42,7 @@ everything to this type".
 
 - `getWrappedType(t)`: that one type, for `optional`, `stripDefault`,
   `refinement`, `snapshotProcessor` and a resolved `late`. It is `undefined`
-  for anything else. A union or a `resilient` picks its type per value, so it
-  has none.
+  for anything else. A union picks its type per value, so it has none.
 - `unwrapType(t)`: strips all of those. For a complex `T`,
   `getType(T.create(snapshot)) === unwrapType(T)`.
 - `asArrayType` / `asMapType` / `asModelType`: `instanceof` applied to the
@@ -52,16 +51,10 @@ everything to this type".
 A new wrapper type must return its single delegate from `getSubTypes()`, or
 none of these can see through it.
 
-`unwrapType` is not the right tool for everything. Union dispatch, both the
-production quick-match and discriminator scoping, has to know which model a
-member is meant for. For `resilient(M, Fallback)` that model is `M`, even
-though `resilient` is not a wrapper, because a failed create builds the
-fallback instead. So `resolveModelType` in `union.ts` also follows a
-resilient's `primaryType`.
-
-This was learned the hard way. With only `unwrapType`,
-`union(resilient(A), B)` picked the wrong member in production. That is
-the "unknown plugin types" case `resilient` exists for.
+Until 7.0 union dispatch could not use `unwrapType` alone: `types.resilient(M,
+Fallback)` was not a wrapper but was meant for `M`, so `resolveModelType` in
+`union.ts` followed its primary type too. A new type that tries one type and
+falls back to another needs the same treatment.
 
 ## Consequences
 

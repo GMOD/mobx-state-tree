@@ -28,50 +28,14 @@ an invalidation watch.
   refused after `t` was registered. A retry with a good `x` then makes every
   reference to `a` throw "Cannot resolve a reference". With type checking on,
   validation refuses the snapshot before anything is built, so JBrowse's main
-  thread is not affected. `types.resilient` reaches it in both modes, because it
-  catches the throw.
-- **Production can pick a different union member than development.** The
-  production quick-match in `union.ts` matches a snapshot to a member by its
-  keys and literal props, and gives the snapshot to a later member in three
-  cases:
-  - a legacy snapshot that an earlier member's preprocessor would migrate;
-  - a model with a bare `types.frozen()` prop;
-  - a member that is not a model, such as `maybe(Model)`, `frozen` or a nested
-    union.
-
-  The local branch `union-quick-match` holds a rewrite, tracked as
-  [GMOD/mobx-state-tree#23](https://github.com/GMOD/mobx-state-tree/issues/23).
-  Three review findings on it are open:
-  - `mayBeLeftOut` reads the `Undefined` flag, which wrappers inherit, so a
-    `snapshotProcessor` or `refinement` over `union(string, undefined)` makes
-    production throw or pick a member that neither main nor development picks;
-  - the branch asks every primitive member `is()` for an object, about 0.75x on
-    `union(string, number, …, Model)`;
-  - an undiscriminated union of preprocessed models is about 1.65x slower,
-    which the fix cannot avoid and so needs a decision on scope.
-
-  JBrowse turns type checking on in production, which skips the quick-match, so
-  only its RPC workers take this path.
-
+  thread is not affected.
 - **A reused scalar node keeps its old subpath after a reorder.**
   `SimpleType.reconcile` (`src/core/type/type.ts:634`) returns the reused node
-  without calling `setParent`, so reversing an array of primitives, frozen
-  values or lazy nodes leaves each node with the index it had before. The tail
+  without calling `setParent`, so reversing an array of primitives or frozen
+  values leaves each node with the index it had before. The tail
   loop in `ArrayType.willChange` re-stamps subpaths on every later splice,
   which is why that loop also runs for a splice that adds as many as it
-  removes. The stale subpath is visible in two places: liveliness messages, and
-  `types.lazy`, which after loading patches the slot named by the stale
-  subpath.
-- **`types.lazy` has three defects** (`src/types/utility-types/lazy.ts`).
-  JBrowse does not use `types.lazy`.
-  - `when(() => !node.isAlive)` reads a field mobx does not observe, so the
-    reaction never runs again and dead nodes stay in `pendingNodeList`, as in
-    upstream.
-  - `pendingNodeList` is never emptied after the type loads.
-  - Adding a model that holds a lazy value to an unprotected tree, outside an
-    action, runs the type's `when` while the parent node is still being
-    constructed. The parent's instance creation throws inside the reaction and
-    the parent node is marked dead.
+  removes. The stale subpath is visible in liveliness messages.
 
 ## Slower than needed
 
@@ -87,10 +51,8 @@ an invalidation watch.
   `didChange` in `model.ts`, `array.ts` and `map.ts` reads
   `change.newValue.snapshot` and passes it to `emitPatch`, which then finds no
   subscriber. Assigning a 5,000-leaf snapshot to a prop spent about 30% of its
-  time there. Checking for a subscriber first would change when a node with a
-  snapshot post-processor is instantiated, since reading its snapshot builds
-  it. JBrowse always has an `onPatch` listener, so the check would not speed it
-  up.
+  time there. JBrowse always has an `onPatch` listener, so checking for a
+  subscriber first would not speed it up.
 
 ## Development mode only
 

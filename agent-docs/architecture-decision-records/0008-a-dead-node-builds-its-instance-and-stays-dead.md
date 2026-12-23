@@ -54,19 +54,16 @@ It looks simpler and it fixes the dev crash, but in production it:
 
 The same rule covers death itself. `aboutToDie` builds a never-read node's
 instance before its children die, running `afterCreate` and `afterAttach`
-and then `beforeDestroy` and its disposers, when either of these holds:
+and then `beforeDestroy` and its disposers, when one of its children is already
+built. That happens when an instance is placed in a snapshot
+(`Root.create({ branch: { leaf: Leaf.create() } })`). Without its parent built,
+the child's `beforeDestroy` sees `getParent(self)` as `undefined`.
 
-- It has a snapshot `postProcessor`. The post-processor receives the instance,
-  so the death snapshot needs one. Building it without hooks was tried and
-  rejected: a post-processor that reads state set in `afterCreate` then threw
-  from `destroy()` and left the tree alive, where production worked before.
-- A child is already built. That happens when an instance is placed in a
-  snapshot (`Root.create({ branch: { leaf: Leaf.create() } })`). Without its
-  parent built, the child's `beforeDestroy` sees `getParent(self)` as
-  `undefined`.
+The node then dies exactly as if it had been read before its parent died. Hooks
+that run during that build can add or replace children, so `aboutToDie` also
+walks any child it did not see before the build, and skips one that died
+meanwhile.
 
-Either way the node dies exactly as if it had been read before its parent
-died. Hooks that run during that build can add or replace children, so
-`aboutToDie` also walks any child it did not see before the build, and skips
-one that died meanwhile. Production already fired `afterCreate` and `afterAttach` for a
-post-processed node at death; the change adds the cleanup.
+Until 7.0 a snapshot `postProcessor` forced the build too, at death and on every
+`getSnapshot`, because it received the instance. It now receives the snapshot
+alone, so a never-read node with one dies without running hooks.

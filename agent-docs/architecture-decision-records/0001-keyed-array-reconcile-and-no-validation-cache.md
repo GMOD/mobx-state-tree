@@ -1,4 +1,4 @@
-# ADR 0001 — Keyed array reconcile, no validation cache, keep the union quick-match
+# ADR 0001 — Keyed array reconcile, no validation cache
 
 Status: Accepted (July 2026)
 
@@ -36,12 +36,19 @@ identity and never invalidated, so mutating a snapshot object between validation
 returned a stale result. Full dev, prod and type suites pass unchanged without it;
 no test depended on it.
 
-**The union `determineType` quick-match stays** — it is not a band-aid. In
-production (`!isTypeCheckingEnabled()`), `tryQuickMatch`/`snapshotLooksLikeType`
-pick a union member by required-key presence and literal-prop match instead of
-full recursive validation. Negligible for narrow members, but ~1.5x faster
-hydration for **wide** ones (177ms→115ms at N=2000, ~44 slots each — the shape of
-a JBrowse config schema).
+**A union picks its member by validating, with type checking on or off.** Until
+7.0 production picked by required keys and literal props first
+(`tryQuickMatch`), which hydrated wide members faster but gave a legacy
+snapshot, a model with a `frozen` prop or a non-model member's value to a later
+member than development does. JBrowse turns type checking on, so it never took
+that path on the main thread. With checking off, validating first makes
+creation about twice as slow (1.4x to 2.8x by kind of slot), and 1.1x to 1.7x
+once every member is also read. For 300 members of 25 slots that is 4 to 9 ms.
+
+**The structural match stays as the fallback when type checking is off.**
+Removing it outright was tried: a value no member accepts, such as `"100"` for
+`union(jexl, number)` or a model member with one bad scalar, then throws "No
+matching type" where production loaded it before.
 
 ## The correctness constraint, learned by breaking four tests
 

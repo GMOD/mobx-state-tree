@@ -67,7 +67,7 @@ function findIntendedModelType(type: IAnyType): AnyModelType | undefined {
   return unwrapped instanceof ModelType ? unwrapped : undefined
 }
 
-// The quick-match paths below already know a type carries TypeFlags.Literal,
+// The paths below already know a type carries TypeFlags.Literal,
 // but `is()` still routes through BaseType.validate — a context array, an entry
 // object and a `$treenode` probe per property, per candidate member. A real
 // `Literal` stores its primitive, and its isValidSnapshot is exactly value
@@ -311,16 +311,6 @@ export class Union extends BaseType<any, any, any> {
       return this._dispatcher(value)
     }
 
-    // fast path: when type checking is disabled, try quick structural matching
-    // first. This skips full recursive validation of every property value, a
-    // meaningful win for wide model members (e.g. jbrowse config schemas).
-    if (!isTypeCheckingEnabled()) {
-      const quickMatch = this.tryQuickMatch(value, reconcileCurrentType)
-      if (quickMatch) {
-        return quickMatch
-      }
-    }
-
     // find the most accomodating type
     // if we are using reconciliation try the current node type first (fix for #1045)
     //
@@ -359,6 +349,12 @@ export class Union extends BaseType<any, any, any> {
       found = preferring(type => holdsNodeType(type) && fits(type))
     }
     found ??= preferring(fits)
+    // With type checking off, a value no member accepts builds anyway, as the
+    // member it most resembles. Every other value gets the member that type
+    // checking would pick.
+    if (!found && !isTypeCheckingEnabled()) {
+      found = this.findResemblingMember(value, reconcileCurrentType)
+    }
     // when no member takes the value, the error a member's own check threw
     // says why better than "no matching type"
     if (!found && failure) {
@@ -367,12 +363,11 @@ export class Union extends BaseType<any, any, any> {
     return found
   }
 
-  private tryQuickMatch(
+  private findResemblingMember(
     value: any,
     reconcileCurrentType: IAnyType | undefined
   ): IAnyType | undefined {
-    // state tree nodes need full type compatibility checking
-    // (e.g., A.is(B.create()) must return false even if snapshots are compatible)
+    // an instance is only ever a member's by its type, whatever its snapshot
     if (isStateTreeNode(value)) {
       return undefined
     }
@@ -382,10 +377,7 @@ export class Union extends BaseType<any, any, any> {
       return this.tryMatchPrimitive(value)
     }
 
-    // for objects, try structural matching against model types, preferring the
-    // reconciliation type (checked first, then skipped in the main pass) so a
-    // reconcile keeps its current member when it still fits — without building
-    // the reordered candidate list this used to allocate on every call
+    // a reconcile keeps its current member when that still resembles the value
     if (
       reconcileCurrentType &&
       this.snapshotLooksLikeType(value, reconcileCurrentType)

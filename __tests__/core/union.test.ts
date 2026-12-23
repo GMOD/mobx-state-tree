@@ -1,4 +1,4 @@
-import { it, test, expect, describe } from "vitest"
+import { it, test, expect, describe, beforeEach, afterEach } from "vitest"
 import {
   types,
   hasParent,
@@ -10,6 +10,7 @@ import {
   SnapshotIn,
   Instance,
   IAnyType,
+  isStateTreeNode,
   setTypeChecking
 } from "../../src"
 
@@ -605,13 +606,10 @@ describe("1045 - secondary union types with applySnapshot and ids", () => {
   }
 })
 
-// `determineType`'s quick-match runs only when type checking is off, i.e. in
-// NODE_ENV=production, so these must be exercised by `pnpm test:prod` to mean
-// anything. It picks a member by required-key presence plus literal-property
-// equality; a bare `types.literal` is compared against its stored value
-// directly, while a wrapper that merely inherits the Literal flag through the
-// flags fold (here `types.optional`) has to keep the full `is()` check.
-describe("union quick-match on literal discriminators", () => {
+// A bare `types.literal` is compared against its stored value directly, while a
+// wrapper that inherits the Literal flag through the flags fold (here
+// `types.optional`) has to keep the full `is()` check.
+describe("union dispatch on literal discriminators", () => {
   const Circle = types.model("Circle", {
     kind: types.literal("circle"),
     size: types.number
@@ -853,4 +851,48 @@ test("with type checking off, a value no member takes names a member's own error
   } finally {
     setTypeChecking(undefined)
   }
+})
+
+describe("with type checking off", () => {
+  beforeEach(() => {
+    setTypeChecking(false)
+  })
+  afterEach(() => {
+    setTypeChecking(undefined)
+  })
+
+  const Plain = types.model("Plain", { a: types.string })
+
+  test("a legacy snapshot goes to the member whose preprocessor migrates it", () => {
+    const Migrating = types.snapshotProcessor(
+      types.model("Migrating", { b: types.number }),
+      {
+        preProcessor: (sn: any) => ("old" in sn ? { b: sn.old } : sn)
+      }
+    )
+    const Legacy = types.model("Legacy", { old: types.number })
+    const value = types.union(Migrating, Legacy).create({ old: 1 } as any)
+    expect(getSnapshot(value)).toEqual({ b: 1 })
+  })
+
+  test("a model with a frozen prop is not passed over for a later member", () => {
+    const Frozen = types.model("Frozen", { data: types.frozen() })
+    const Loose = types.model("Loose", { x: types.maybe(types.string) })
+    expect(getType(types.union(Frozen, Loose).create({} as any))).toBe(Frozen)
+  })
+
+  test("a member that is not a model is not passed over for a later model", () => {
+    const M = types.model({
+      u: types.union(types.frozen<{ a: string }>(), Plain)
+    })
+    expect(isStateTreeNode(M.create({ u: { a: "x" } }).u)).toBe(false)
+  })
+
+  test("a value no member accepts builds as the member it resembles", () => {
+    const A = types.model("A", { type: types.literal("A"), n: 0 })
+    const C = types.model("C", { type: types.literal("C"), n: 0 })
+    const value = types.union(A, C).create({ type: "C", n: "wide" as any })
+    expect(getType(value)).toBe(C)
+    expect(value.n).toBe("wide")
+  })
 })
