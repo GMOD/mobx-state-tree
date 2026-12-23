@@ -842,7 +842,7 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     if (this._internalEvents?.hasSubscribers(InternalEvents.Patch)) {
       const localizedPatch: IReversibleJsonPatch = {
         ...basePatch,
-        path: `${source.path.slice(this.path.length)}/${basePatch.path}` // calculate the relative path of the patch
+        path: `${source.untrackedPath.slice(this.untrackedPath.length)}/${basePatch.path}` // calculate the relative path of the patch
       }
       const [patch, reversePatch] = splitPatch(localizedPatch)
       this._internalEvents?.emit(InternalEvents.Patch, patch, reversePatch)

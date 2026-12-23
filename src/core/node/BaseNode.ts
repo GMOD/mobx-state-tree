@@ -134,6 +134,10 @@ export abstract class BaseNode<C, S, T> {
     return this.getEscapedPath(true)
   }
 
+  get untrackedPath(): string {
+    return this.getEscapedPath(false)
+  }
+
   protected getEscapedPath(reportObserved: boolean): string {
     if (reportObserved) {
       if (!this.pathAtom) {

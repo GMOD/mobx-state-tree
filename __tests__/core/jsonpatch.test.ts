@@ -2,6 +2,7 @@ import { test, expect } from "vitest"
 import {
   getSnapshot,
   unprotect,
+  onPatch,
   recordPatches,
   types,
   IType,
@@ -486,4 +487,19 @@ test("relativePath with a different base than the root works correctly", () => {
     expect(resolvePath(store.map, "/./2/model")).toBe(target)
     expect(resolvePath(store.map, "/../map/2/model")).toBe(target)
   }
+})
+
+test("emitting a patch does not make the paths it reads observable", () => {
+  const Leaf = types.model({ n: 0 })
+  const Root = types.model({ list: types.array(Leaf) })
+  const root = Root.create({ list: [{}] })
+  unprotect(root)
+  const paths: string[] = []
+  onPatch(root, patch => {
+    paths.push(patch.path)
+  })
+  const leaf = root.list[0]!
+  leaf.n = 1
+  expect(paths).toEqual(["/list/0/n"])
+  expect((leaf as any).$treenode.pathAtom).toBe(undefined)
 })
