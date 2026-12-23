@@ -22,6 +22,14 @@ an invalidation watch.
   stored when a hook detached its ancestor stays in the old root's cache, and
   so does a leaf whose `afterAttach` threw. A review confirmed both; neither
   has been probed since the walk landed (`d86682d2`).
+- **A child whose construction throws leaves its finished siblings in the
+  identifier cache.** With type checking off, `push` of `{ t: { id: "a" }, x }`
+  where `x` matches no union member, or has a preprocessor that throws, is
+  refused after `t` was registered. A retry with a good `x` then makes every
+  reference to `a` throw "Cannot resolve a reference". With type checking on,
+  validation refuses the snapshot before anything is built, so JBrowse's main
+  thread is not affected. `types.resilient` reaches it in both modes, because it
+  catches the throw.
 - **Production can pick a different union member than development.** The
   production quick-match in `union.ts` matches a snapshot to a member by its
   keys and literal props, and gives the snapshot to a later member in three
@@ -42,7 +50,8 @@ an invalidation watch.
   - an undiscriminated union of preprocessed models is about 1.65x slower,
     which the fix cannot avoid and so needs a decision on scope.
 
-  JBrowse's pluggable unions have no dispatcher, so they take this path.
+  JBrowse turns type checking on in production, which skips the quick-match, so
+  only its RPC workers take this path.
 
 - **A reused scalar node keeps its old subpath after a reorder.**
   `SimpleType.reconcile` (`src/core/type/type.ts:634`) returns the reused node

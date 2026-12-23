@@ -22,8 +22,29 @@ Most slots are `stripDefault(refinement(value, v => !isJexl(v)))`, one fresh
 refinement per slot; only callback slots build `union(JexlString, value)`, so
 ADR 0005's union interning covers those alone. Pluggable unions have no
 dispatcher (`pluggableConfigSchemaType` is a plain `types.union(...)`,
-`pluggableMstType` a `members` thunk union), so hydrating a track config or a
-view goes through the production quick-match in `union.ts`.
+`pluggableMstType` a `members` thunk union).
+
+JBrowse calls `setTypeChecking(true)` in production so that a load error names
+the offending path. With checking on, `union.ts` skips its production
+quick-match and validates each member. JBrowse's RPC workers never make that
+call, so a union built in a worker does take the quick-match.
+
+## The fork's share of real operations
+
+Main-thread CPU of jbrowse-web's production build in headless Chrome, fork
+6.10.1, median of 5 runs on a loaded machine (December 2026):
+
+| operation             | total ms | in the fork |
+| --------------------- | -------- | ----------- |
+| load a page           | 364      | 52          |
+| show a track          | 160      | 14          |
+| scroll, per frame     | 25       | 0.2         |
+| hide a track          | 28       | 4           |
+| undo hiding a track   | 26       | 4           |
+| undo closing a view   | 183      | 10          |
+
+Validation is 12 ms of the page load. An undo validates each snapshot object 4
+to 5.5 times on average, and turning checking off saves 1 to 2 ms of it.
 
 ## Startup
 

@@ -16,6 +16,9 @@ that imports `$JB/jest.config.js`, sets `rootDir: $JB`, and gives each of its
   `require("mobx")` resolves from this checkout, and jbrowse runs against two
   mobx copies.
 
+Set `NODE_PATH=$JB/node_modules/.pnpm/node_modules`, or some suites fail with
+`Cannot find module 'dompurify'`.
+
 Run it once with a bogus build path first; it must fail with
 `Could not locate module`, which proves the mapping took.
 

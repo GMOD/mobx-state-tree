@@ -20,6 +20,9 @@ means. Each takes `<baselineDist> <newDist> [rounds]`:
 - `scripts/ab-editor.mjs`: an editor-shaped tree, pages of identified elements
   with ~60 props each.
 
+None of these harnesses turn type checking on, but JBrowse runs production with
+`setTypeChecking(true)`. Call it on both builds to measure what JBrowse runs.
+
 `scripts/config-schema-profile.mjs [dist]` profiles the config-schema workload,
 and `scripts/prof-summary.mjs <file.cpuprofile> [topN]` reads a profile.
 
