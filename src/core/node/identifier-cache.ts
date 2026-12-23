@@ -1,15 +1,23 @@
-import { type IObservableArray, observable, values } from "mobx"
+import { type IAtom, _isComputingDerivation, createAtom } from "mobx"
 
 import {
   type AnyNode,
   type AnyObjectNode,
   type IAnyComplexType,
   ObjectNode,
-  fail,
-  mobxShallow
+  fail
 } from "../../internal.ts"
 
 let identifierCacheId = 0
+
+interface IdentifierEntry {
+  nodes: AnyObjectNode[]
+  // from one counter for the whole cache, so an id that left and came back
+  // never repeats a version a reference resolved against
+  version: number
+  // only once something tracked has asked for this id
+  atom?: IAtom
+}
 
 /**
  * @internal
@@ -19,71 +27,81 @@ export class IdentifierCache {
   readonly cacheId = identifierCacheId++
 
   // n.b. in cache all identifiers are normalized to strings
-  private cache = observable.map<string, IObservableArray<AnyObjectNode>>()
+  private readonly entries = new Map<string, IdentifierEntry>()
+  private version = 0
 
-  // last time the cache (array) for a given time changed
-  // n.b. it is not really the time, but just an integer that gets increased after each modification to the array
-  private lastCacheModificationPerId = observable.map<string, number>()
+  private changed(identifier: string, entry: IdentifierEntry) {
+    entry.version = ++this.version
+    if (entry.atom) {
+      entry.atom.reportChanged()
+    } else if (!entry.nodes.length) {
+      this.entries.delete(identifier)
+    }
+  }
 
-  private updateLastCacheModificationPerId(identifier: string) {
-    const lcm = this.lastCacheModificationPerId.get(identifier)
-    // we start at 1 since 0 means no update since cache creation
-    this.lastCacheModificationPerId.set(
-      identifier,
-      lcm === undefined ? 1 : lcm + 1
-    )
+  private read(identifier: string): IdentifierEntry | undefined {
+    let entry = this.entries.get(identifier)
+    if (_isComputingDerivation()) {
+      if (!entry) {
+        entry = { nodes: [], version: 0 }
+        this.entries.set(identifier, entry)
+      }
+      const observed = entry
+      observed.atom ??= createAtom("identifier", undefined, () => {
+        delete observed.atom
+        if (!observed.nodes.length) {
+          this.entries.delete(identifier)
+        }
+      })
+      observed.atom.reportObserved()
+    }
+    return entry
   }
 
   getModificationCount(identifier: string): number {
-    return this.lastCacheModificationPerId.get(identifier) || 0
+    return this.read(identifier)?.version ?? 0
   }
 
-  addNodeToCache(node: AnyObjectNode, lastCacheUpdate = true): void {
+  addNodeToCache(node: AnyObjectNode): void {
     if (node.identifierAttribute) {
       const identifier = node.identifier!
-      // one observable-map read, not a has() plus a get(): this runs for every
-      // identified node created
-      let set = this.cache.get(identifier)
-      if (!set) {
-        set = observable.array<AnyObjectNode>([], mobxShallow)
-        this.cache.set(identifier, set)
+      let entry = this.entries.get(identifier)
+      if (!entry) {
+        entry = { nodes: [], version: 0 }
+        this.entries.set(identifier, entry)
       }
-      if (set.includes(node)) {
+      if (entry.nodes.includes(node)) {
         throw fail(`Already registered`)
       }
-      set.push(node)
-      if (lastCacheUpdate) {
-        this.updateLastCacheModificationPerId(identifier)
-      }
+      entry.nodes.push(node)
+      this.changed(identifier, entry)
     }
   }
 
   mergeCache(node: AnyObjectNode) {
-    values(node.identifierCache!.cache).forEach(nodes =>
-      nodes.forEach(child => {
+    for (const { nodes } of node.identifierCache!.entries.values()) {
+      for (const child of nodes) {
         this.addNodeToCache(child)
-      })
-    )
+      }
+    }
   }
 
   notifyDied(node: AnyObjectNode) {
     if (node.identifierAttribute) {
-      const id = node.identifier!
-      const set = this.cache.get(id)
-      if (set) {
-        set.remove(node)
-        // remove empty sets from cache
-        if (!set.length) {
-          this.cache.delete(id)
+      const entry = this.entries.get(node.identifier!)
+      if (entry) {
+        const index = entry.nodes.indexOf(node)
+        if (index >= 0) {
+          entry.nodes.splice(index, 1)
         }
-        this.updateLastCacheModificationPerId(id)
+        this.changed(node.identifier!, entry)
       }
     }
   }
 
   splitCache(splitNode: AnyObjectNode): IdentifierCache {
     const newCache = new IdentifierCache()
-    if (this.cache.size === 0) {
+    if (this.entries.size === 0) {
       return newCache
     }
     const moveSubtree = (node: AnyNode) => {
@@ -92,10 +110,10 @@ export class IdentifierCache {
       }
       if (
         node.identifierAttribute &&
-        this.cache.get(node.identifier!)?.includes(node)
+        this.entries.get(node.identifier!)?.nodes.includes(node)
       ) {
         this.notifyDied(node)
-        newCache.addNodeToCache(node, false)
+        newCache.addNodeToCache(node)
       }
       node.getChildren().forEach(moveSubtree)
     }
@@ -104,11 +122,8 @@ export class IdentifierCache {
   }
 
   has(type: IAnyComplexType, identifier: string): boolean {
-    const set = this.cache.get(identifier)
-    if (!set) {
-      return false
-    }
-    return set.some(candidate => type.isAssignableFrom(candidate.type))
+    const nodes = this.read(identifier)?.nodes
+    return !!nodes?.some(candidate => type.isAssignableFrom(candidate.type))
   }
 
   resolve<IT extends IAnyComplexType>(
@@ -119,11 +134,11 @@ export class IdentifierCache {
     IT["SnapshotType"],
     IT["TypeWithoutSTN"]
   > | null {
-    const set = this.cache.get(identifier)
-    if (!set) {
+    const nodes = this.read(identifier)?.nodes
+    if (!nodes) {
       return null
     }
-    const matches = set.filter(candidate =>
+    const matches = nodes.filter(candidate =>
       type.isAssignableFrom(candidate.type)
     )
     switch (matches.length) {
