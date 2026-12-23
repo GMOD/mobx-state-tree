@@ -15,6 +15,7 @@ Each bullet names a case where upstream throws, leaks, hangs or corrupts and thi
 - A never-read node with a live instance inside it (`Root.create({ branch: { leaf: Leaf.create() } })`) still gets `beforeDestroy`, and its disposers run, when its tree dies.
 - A dead node that nothing had read builds its instance on first read and stays dead. Reads work, writes throw `Cannot modify`. See [ADR 0008](../agent-docs/architecture-decision-records/0008-a-dead-node-builds-its-instance-and-stays-dead.md).
 - Children that hooks add while a node is built at death are destroyed too.
+- An instance placed in a snapshot (`items.push({ item })`) updates the snapshots above it before anything reads the node that holds it, and can be detached or destroyed.
 - The `onSnapshot` reaction is disposed with its last listener, so a node stops re-serializing its subtree once nobody listens.
 
 ## References

@@ -42,6 +42,12 @@ an invalidation watch.
 
 ## Slower than needed
 
+- **A `postProcessor` runs once per processed ancestor on a never-read node.**
+  Reading a chain of nested processed nodes from the top down after serializing
+  it is quadratic: 5,151 runs at 100 levels. Having an unbuilt parent read a
+  processed child's memoized `snapshot` brought that to 201, but that snapshot
+  is frozen in development, so a parent's `postProcessor` that edits its child's
+  snapshot in place threw.
 - **An optional prop validates every changed element on reconcile.**
   `OptionalValue.isValidUpdate` (`src/types/utility-types/optional.ts`) skips
   elements that are already their child's current snapshot, but only in an array

@@ -169,6 +169,10 @@ export abstract class BaseNode<C, S, T> {
   abstract get snapshot(): S
   abstract getSnapshot(): S
 
+  get initialSnapshot(): S {
+    return this.getSnapshot()
+  }
+
   get isAlive() {
     return this.state !== NodeLifeCycle.DEAD
   }

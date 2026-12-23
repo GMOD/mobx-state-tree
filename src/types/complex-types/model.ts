@@ -982,7 +982,7 @@ export class ModelType<
   processInitialSnapshot(childNodes: IChildNodesMap): this["S"] {
     const processed = {} as any
     Object.keys(childNodes).forEach(key => {
-      const snapshot = childNodes[key]!.getSnapshot()
+      const snapshot = childNodes[key]!.initialSnapshot
       // strip-default optionals omit their key when equal to the default; this
       // mirrors getSnapshot for nodes serialized before they become observable
       // instances (e.g. array/map children that were never accessed)

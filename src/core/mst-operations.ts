@@ -791,10 +791,11 @@ export function destroy(target: IAnyStateTreeNode): void {
   assertIsStateTreeNode(target, 1)
 
   const node = getStateTreeNode(target)
-  if (node.isRoot) {
-    node.die()
+  const parent = node.builtParent()
+  if (parent) {
+    parent.removeChild(node.subpath)
   } else {
-    node.parent!.removeChild(node.subpath)
+    node.die()
   }
 }
 

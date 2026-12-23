@@ -471,7 +471,7 @@ export class MapType<IT extends IAnyType> extends ComplexType<
   processInitialSnapshot(childNodes: IChildNodesMap): this["S"] {
     const processed: any = {}
     Object.keys(childNodes).forEach(key => {
-      setOwn(processed, key, childNodes[key]!.getSnapshot())
+      setOwn(processed, key, childNodes[key]!.initialSnapshot)
     })
     return processed
   }

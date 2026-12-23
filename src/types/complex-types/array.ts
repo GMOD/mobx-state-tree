@@ -262,7 +262,7 @@ export class ArrayType<IT extends IAnyType> extends ComplexType<
   processInitialSnapshot(childNodes: IChildNodesMap): this["S"] {
     const processed: this["S"] = []
     Object.keys(childNodes).forEach(key => {
-      processed.push(childNodes[key]!.getSnapshot())
+      processed.push(childNodes[key]!.initialSnapshot)
     })
     return processed
   }

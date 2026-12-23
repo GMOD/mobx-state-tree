@@ -183,6 +183,9 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
   declare snapshotProcessorType?: IAnyType
   // the environment this node had as a root, for a write that hands it back
   declare private _ownEnvironment?: unknown
+  // an instance was placed in the snapshot this node was built from, so its
+  // initial snapshot can change before anything reads it
+  declare private _holdsInstance?: boolean
   declare private _postProcessor?: (snapshot: any) => any
 
   private _applyPatches?: (patches: ReadonlyArray<IJsonPatch>) => void
@@ -312,6 +315,15 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
         )
       }
     }
+    if (this._holdsInstance && this._snapshotComputedEvaluated) {
+      // tell the snapshots above of a change below that is still pending, which
+      // refreshMemoizedSnapshot would take in without a word to them
+      try {
+        this._snapshotComputed.get()
+      } catch {
+        // they were told, and a snapshot that throws is for its reader to see
+      }
+    }
     this._observableInstanceState = ObservableInstanceLifecycle.CREATING
 
     // make sure the parent chain is created as well
@@ -415,6 +427,20 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     return parent ? parent.root : this
   }
 
+  /**
+   * @internal
+   * @hidden
+   * The parent, with the instance it needs to give up a child. Building one
+   * runs hooks that can move this node, so nothing may read its subpath first.
+   */
+  builtParent(): AnyObjectNode | null {
+    // unless it is still under construction
+    if (this.parent?._childNodes) {
+      this.parent.createObservableInstanceIfNeeded()
+    }
+    return this.parent
+  }
+
   // `removeFromParent` false: the parent never stored this node, since the
   // write that attached it threw, so it is only handed back its own root
   clearParent(removeFromParent = true): void {
@@ -433,6 +459,9 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     }
 
     if (removeFromParent) {
+      if (!this.builtParent()) {
+        return // a hook of the parent took it out
+      }
       this.fireHook(Hook.beforeDetach)
       this.notifyChildrenOfDetach(this)
     } else {
@@ -545,6 +574,14 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
         this.environment = undefined // will use root's
         newParent.assertAttachable().mergeCache(this)
         this.baseSetParent(newParent, subpath)
+        // a parent still being built, and so are the ones above it
+        for (
+          let building: AnyObjectNode | null = newParent;
+          building && !building._childNodes;
+          building = building.parent
+        ) {
+          building._holdsInstance = true
+        }
         this.fireHook(Hook.afterAttach)
       } catch (e) {
         if (this.parent) {
@@ -645,6 +682,15 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     }
   }
 
+  // what a parent without an instance serializes this node as. One that has or
+  // holds an instance can change, so it is read from its memoized snapshot
+  override get initialSnapshot(): S {
+    const changes =
+      this._holdsInstance ||
+      this._observableInstanceState === ObservableInstanceLifecycle.CREATED
+    return changes && this.isAlive ? this.snapshot : this.getSnapshot()
+  }
+
   // NOTE: we use this method to get snapshot without creating @computed overhead
   getSnapshot(): S {
     if (!this.isAlive) {
@@ -680,8 +726,13 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
 
   private _getCachedInitialSnapshot(): S {
     // A postProcessor can read observables and can change its argument, so it
-    // runs on every read and on a fresh snapshot.
-    if (!this._cachedInitialSnapshotCreated || this._postProcessor) {
+    // runs on every read and on a fresh snapshot. A live instance below can
+    // change too.
+    if (
+      !this._cachedInitialSnapshotCreated ||
+      this._postProcessor ||
+      this._holdsInstance
+    ) {
       const snapshot = this._postProcess(
         this.type.processInitialSnapshot(this._childNodes)
       )
