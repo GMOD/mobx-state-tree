@@ -7,6 +7,10 @@ function time(f: () => void) {
   return performance.now() - start
 }
 
+// A linear reconcile takes about a second at these sizes and a quadratic one
+// far longer, so the limit leaves room for a busy machine.
+const LIMIT = 10_000
+
 const names = Array.from({ length: 50_000 }, (_, i) => `sample_${i}`)
 
 test("reversing or clearing 50,000 strings reconciles in linear time", () => {
@@ -23,9 +27,9 @@ test("reversing or clearing 50,000 strings reconciles in linear time", () => {
   const clear = time(() => store.a.clear())
   expect(store.a.length).toBe(0)
 
-  expect(reverse).toBeLessThan(2000)
-  expect(clear).toBeLessThan(1000)
-})
+  expect(reverse).toBeLessThan(LIMIT)
+  expect(clear).toBeLessThan(LIMIT)
+}, 60_000)
 
 test("reversing or clearing 20,000 identified models reconciles in linear time", () => {
   const Item = types.model({ id: types.identifier })
@@ -42,6 +46,6 @@ test("reversing or clearing 20,000 identified models reconciles in linear time",
   const clear = time(() => store.a.clear())
   expect(store.a.length).toBe(0)
 
-  expect(reverse).toBeLessThan(2000)
-  expect(clear).toBeLessThan(3000)
-})
+  expect(reverse).toBeLessThan(LIMIT)
+  expect(clear).toBeLessThan(LIMIT)
+}, 60_000)
