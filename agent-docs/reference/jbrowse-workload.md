@@ -26,7 +26,8 @@ dispatcher (`pluggableConfigSchemaType` is a plain `types.union(...)`,
 
 JBrowse calls `setTypeChecking(true)` in production so that a load error names
 the offending path. JBrowse's RPC workers never make that call, so a config
-built in a worker is not validated.
+built in a worker is validated only where a union picks a member, and a value no
+member accepts still builds.
 
 ## The fork's share of real operations
 

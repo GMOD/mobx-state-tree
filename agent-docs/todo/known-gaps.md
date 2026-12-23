@@ -37,7 +37,17 @@ an invalidation watch.
   which is why that loop also runs for a splice that adds as many as it
   removes. The stale subpath is visible in liveliness messages.
 
+- **A never-read array or map keeps the first result of a `postProcessor` that
+  reads an outside observable.** The container caches its initial snapshot, its
+  children's post-processed snapshots included, until something reads it. A
+  processed node directly on a model that has been read does recompute.
+
 ## Slower than needed
+
+- **A `postProcessor` runs once per processed ancestor on a never-read node.**
+  Reading a chain of nested processed nodes from the top down after serializing
+  it is quadratic: 5,151 runs at 100 levels. Having an unbuilt parent read a
+  processed child's memoized `snapshot` brought that to 201.
 
 - **An optional prop validates every changed element on reconcile.**
   `OptionalValue.isValidUpdate` (`src/types/utility-types/optional.ts`) skips

@@ -2,7 +2,7 @@
 
 Fork of [mobx-state-tree](https://mobx-state-tree.js.org) v5.4.2 for [JBrowse 2](https://jbrowse.org).
 
-- **In:** any upstream MST code. Every upstream type and API is still here.
+- **In:** upstream MST code, apart from the APIs removed in 7.0 ([Upgrading to 7.0](#upgrading-to-70)).
 - **Out:** the same trees, with the additions and fixes below.
 - Each bullet links to the page, ADR or commit that has the detail.
 - [CHANGELOG.md](https://github.com/GMOD/mobx-state-tree/blob/main/CHANGELOG.md) lists every release.
@@ -83,10 +83,8 @@ JBrowse loads its view and display models this way: [`LazyStateModelElement.ts`]
 
 Details in [docs/added-apis.md](https://github.com/GMOD/mobx-state-tree/blob/main/docs/added-apis.md).
 
-- `types.resilient(type, fallback, createFallbackSnapshot)`: an unrecognized snapshot builds the fallback instead of crashing the tree.
 - `types.stripDefault(type, default)`: like `optional`, but the key leaves the snapshot when the value equals the default.
 - `types.union({ members: () => [...] })`: membership re-read on every operation, for lazily loaded types.
-- `extendInstance(instance, fn)`: attach views, actions and volatile state to a live instance.
 - `getChildType`, `getUnionSubtypes`, `getDefaultInstanceOrSnapshot`: reflection for editors and inspectors.
 - `getWrappedType`, `unwrapType`, `asArrayType`, `asMapType`, `asModelType`: exact-type helpers.
 - `types.compose` takes 11 parts, up from 9.
@@ -103,11 +101,10 @@ Details in [docs/error-messages.md](https://github.com/GMOD/mobx-state-tree/blob
 Details in [docs/behavior-changes.md](https://github.com/GMOD/mobx-state-tree/blob/main/docs/behavior-changes.md).
 
 - A refused write leaves the tree as it found it.
-- A never-read node still runs `beforeDestroy` and its disposers.
+- A never-read node with a live instance inside it still runs `beforeDestroy` and its disposers.
 - Detaching an ancestor of a reference's target invalidates the reference.
 - A throwing preprocessor counts as a refusal during union dispatch.
 - A flow that yields a non-promise rejects.
-- Action-tracking middleware keeps per-instance state and settles after its last flow.
 
 ## Performance
 
@@ -117,6 +114,36 @@ Details in [docs/performance.md](https://github.com/GMOD/mobx-state-tree/blob/ma
 - Type construction is ~2.4x faster, and no-options unions are interned: −34% heap.
 - `onSnapshot` and `getSnapshot` reads are ~2x faster, and the `onSnapshot` reaction dies with its last listener.
 - The validation-result cache is gone.
+
+## Upgrading to 7.0
+
+These APIs are gone. We found no use of them in JBrowse, its published plugins or Apollo3.
+
+| Removed                                                             | Use instead                                                                                                                                                      |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `types.lazy`, `extendInstance`                                      | [Lazy loading model types](#lazy-loading-model-types)                                                                                                            |
+| `types.resilient`                                                   | check each part with `type.is(snapshot)` in a `try` before creating, and leave out what it refuses. `is` throws when a dispatcher or a `preProcessSnapshot` does |
+| `types.custom`                                                      | store the serialized value, and build the object from it in a view                                                                                               |
+| `createActionTrackingMiddleware`, `createActionTrackingMiddleware2` | `addMiddleware`                                                                                                                                                  |
+| `decorate`                                                          | `addMiddleware` on the instance, checking `call.name` and that `call.context` is the instance, since it also gets the calls on its children                      |
+| `recordActions`, `applyAction`                                      | `onAction` to record; `recordPatches` to record and replay                                                                                                       |
+
+Two behaviors changed:
+
+- `snapshotProcessor`'s `postProcessor` receives the snapshot alone, and TypeScript rejects one that declares a second parameter. The second argument was the instance, or `undefined` if its parent had not been read. `getSnapshot` and `destroy` no longer build a node and run its hooks to provide it, so a `postProcessor` can get a snapshot without what `afterCreate` sets.
+- With type checking off (the default in production), a union picks the member it picks with type checking on. A value no member accepts still builds as the first member whose required keys and literal props it has, and throws if there is none.
+
+The union change can alter code that only ever ran with type checking off:
+
+| Union, and the value given                                | Before             | 7.0                                                        |
+| --------------------------------------------------------- | ------------------ | ---------------------------------------------------------- |
+| `union(reference(T), string)`, any string                 | the string         | a reference, which throws when read if no node has that id |
+| `union(safeReference(T), string)`, any string             | the string         | a reference, or `undefined` if no node has that id         |
+| `union(frozen(), Model)`, a snapshot of `Model`           | a `Model` instance | the plain object                                           |
+| `maybe(optional(Model, {}))`, `undefined`                 | `undefined`        | the default                                                |
+| a member whose preprocessor changes its argument in place | ran once           | runs once to validate and again to build                   |
+
+Put `Model` ahead of `frozen()`, give a union a `dispatcher` where order cannot separate its members, and return a new object from a preprocessor.
 
 ## Upgrading from upstream
 

@@ -2,44 +2,10 @@
 
 Everything here is absent from upstream mobx-state-tree.
 
-- [`types.resilient`](#typesresilient)
 - [`types.stripDefault`](#typesstripdefault)
 - [Reflection API additions](#reflection-api-additions)
 - [`union({ members })`](#union-members)
-- [`extendInstance`](#extendinstance)
 - [Exact-type helpers](#exact-type-helpers)
-
-## `types.resilient`
-
-Wraps a type so that if instantiation fails (e.g. because the snapshot is from an unknown
-plugin that is not installed), the error is caught and a fallback type is used instead of
-crashing the entire state tree.
-
-```ts
-const PluginWidget = types.resilient(
-  KnownWidget,
-  UnknownWidget,
-  (error, originalSnapshot) => ({ kind: "unknown", raw: originalSnapshot })
-)
-
-// Arrays of plugins stay alive even if one entry is unrecognized
-const Store = types.model({
-  widgets: types.array(PluginWidget)
-})
-```
-
-`types.resilient` takes three arguments:
-
-- `type` — the primary type to try first
-- `fallbackType` — the type to use when the primary fails
-- `createFallbackSnapshot(error, originalSnapshot)` — a callback that receives the caught
-  error and the original snapshot, and returns a valid snapshot for the fallback type
-
-**Important caveat:** `isValidSnapshot` always returns success for a resilient type. Any
-value is considered a valid snapshot — validation is deferred to instantiation time, where
-failures are caught and routed to the fallback.
-
----
 
 ## `types.stripDefault`
 
@@ -162,34 +128,6 @@ const AnyView = types.union({
 - Use it for plugin systems and bundle splitting, where types load lazily. The README has a [complete example](../README.md#lazy-loading-model-types).
 - Pair it with `dispatcher` for snapshot dispatch and `name` for stable error messages.
 - A union with no options is interned instead: `union(A, B) === union(A, B)`. A union with options is never interned. See [ADR 0005](../agent-docs/architecture-decision-records/0005-a-union-is-a-pure-function-of-its-members.md).
-
----
-
-## `extendInstance`
-
-Attaches actions, views and volatile state to a live model instance, using the same machinery as `.extend()`.
-
-```ts
-const view = BaseView.create(snapshot)
-
-extendInstance(view, self => ({
-  views: {
-    get label() {
-      return `${self.type}:${self.id}`
-    }
-  },
-  actions: {
-    reset() {
-      self.id = ""
-    }
-  }
-}))
-```
-
-- Create the model with only its base props, then attach the rest from a dynamically imported module. The type is not rebuilt and the tree is not re-hydrated.
-- Attached views are computeds and attached actions get a full action context, so it works on protected trees.
-- The attached members are not part of the static type. Declare the augmented shape separately.
-- It refuses a member named like an existing property, before installing anything.
 
 ---
 

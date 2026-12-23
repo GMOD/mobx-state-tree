@@ -66,4 +66,7 @@ meanwhile.
 
 Until 7.0 a snapshot `postProcessor` forced the build too, at death and on every
 `getSnapshot`, because it received the instance. It now receives the snapshot
-alone, so a never-read node with one dies without running hooks.
+alone, so a never-read node with one dies without running hooks. A post-processor
+that needs state set in `afterCreate` can then throw at death. `finalizeDeath`
+warns and goes on, because its children are dead by then and a throw would leave
+the node alive over them.
