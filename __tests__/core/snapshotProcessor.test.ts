@@ -13,7 +13,9 @@ import {
   Instance,
   getType,
   onSnapshot,
-  destroy
+  destroy,
+  applySnapshot,
+  IAnyType
 } from "../../src"
 
 describe("snapshotProcessor", () => {
@@ -1004,5 +1006,43 @@ test.runIf(process.env.NODE_ENV === "production")(
     store.item = B.create({ x: 1 })
     expect(getType(store.item)).toBe(B)
     expect(store.item.x).toBe(1)
+  }
+)
+
+describe("array elements under a processor keep their node across applySnapshot", () => {
+  const Item = types.model("Item", { id: types.identifier, n: 0 })
+  const wrapped: [string, IAnyType][] = [
+    ["a model", Item],
+    ["an optional", types.optional(Item, { id: "default" })],
+    ["a refinement", types.refinement(Item, () => true)],
+    ["a late type", types.late(() => Item)]
+  ]
+  test.each(wrapped)("over %s", (_name, type) => {
+    const Store = types.model({
+      items: types.array(types.snapshotProcessor(type, {}))
+    })
+    const store = Store.create({ items: [{ id: "a" }, { id: "b" }] })
+    const b = store.items[1]
+    applySnapshot(store, { items: [{ id: "b", n: 1 }] })
+    expect(store.items[0]).toBe(b)
+    expect(b.n).toBe(1)
+  })
+})
+
+test.each([undefined, null])(
+  "an array element whose preprocessor returns %s takes the default",
+  empty => {
+    const Item = types.model("Item", { id: types.identifier, n: 0 })
+    const Element = types.snapshotProcessor(
+      types.optional(Item, { id: "default" }, [undefined, null]),
+      {
+        preProcessor: (snapshot: any) => (snapshot.id ? snapshot : empty)
+      }
+    )
+    const Store = types.model({ items: types.array(Element) })
+    const store = Store.create({ items: [{ id: "a" }] })
+    expect(store.items[0]!.id).toBe("a")
+    applySnapshot(store, { items: [{ id: "" }] })
+    expect(getSnapshot(store)).toEqual({ items: [{ id: "default", n: 0 }] })
   }
 )

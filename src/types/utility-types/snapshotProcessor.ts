@@ -14,10 +14,12 @@ import {
   devMode,
   fail,
   getSnapshot,
+  isPlainObject,
   isStateTreeNode,
   isType,
   isUnionType,
-  typeCheckFailure
+  typeCheckFailure,
+  unwrapType
 } from "../../internal.ts"
 
 /** @hidden */
@@ -209,11 +211,16 @@ class SnapshotProcessor<IT extends IAnyType, CustomC, CustomS> extends BaseType<
   }
 
   isMatchingSnapshotId(current: this["N"], snapshot: this["C"]): boolean {
-    if (!(this._subtype instanceof ComplexType)) {
+    const target = unwrapType(this._subtype)
+    if (!(target instanceof ComplexType)) {
       return false
     }
     const processedSn = this.preProcessSnapshot(snapshot)
-    return this._subtype.isMatchingSnapshotId(current as any, processedSn)
+    // an optional takes undefined, which holds no id to match
+    return (
+      isPlainObject(processedSn) &&
+      target.isMatchingSnapshotId(current as any, processedSn)
+    )
   }
 }
 
