@@ -1,5 +1,5 @@
 import { it, test, expect, describe } from "vitest"
-import { t } from "../../src"
+import { onPatch, t, types, unprotect } from "../../src"
 import { Hook, NodeLifeCycle } from "../../src/internal"
 
 describe("types.number", () => {
@@ -318,4 +318,21 @@ describe("types.number", () => {
       })
     })
   })
+})
+
+test("writing NaN over NaN changes nothing", () => {
+  const Store = types.model({ n: types.number, map: types.map(types.number) })
+  const store = Store.create({ n: NaN, map: { a: NaN } })
+  unprotect(store)
+  const patches: unknown[] = []
+  onPatch(store, patch => {
+    patches.push(patch)
+  })
+  store.n = NaN
+  store.map.set("a", NaN)
+  expect(patches).toEqual([])
+
+  store.n = 1
+  store.n = NaN
+  expect(patches.length).toBe(2)
 })
