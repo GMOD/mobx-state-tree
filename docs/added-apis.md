@@ -159,7 +159,7 @@ const AnyView = types.union({
 })
 ```
 
-- Use it for plugin systems that load types lazily.
+- Use it for plugin systems and bundle splitting, where types load lazily. The README has a [complete example](../README.md#lazy-loading-model-types).
 - Pair it with `dispatcher` for snapshot dispatch and `name` for stable error messages.
 - A union with no options is interned instead: `union(A, B) === union(A, B)`. A union with options is never interned. See [ADR 0005](../agent-docs/architecture-decision-records/0005-a-union-is-a-pure-function-of-its-members.md).
 

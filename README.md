@@ -9,10 +9,75 @@ Fork of [mobx-state-tree](https://mobx-state-tree.js.org) v5.4.2 for [JBrowse 2]
 
 ## Highlights
 
-- **Lazy loading and plugins:** `types.union({ members: () => [...] })` re-reads its members on every operation, so a plugin can register a type after the tree exists. `extendInstance` adds views and actions to a live node. `types.resilient` keeps the tree alive when a plugin is missing.
+- **Lazy loading and plugins:** a model can load on demand from a separate bundle chunk, or from a plugin, after the tree exists ([Lazy loading model types](#lazy-loading-model-types)).
 - **Smaller snapshots:** `types.stripDefault` drops a key from the snapshot while it holds the default value.
 - **Faster at scale:** array replacement, `applySnapshot`, `onSnapshot` and type construction are 2x to 35x faster in the cases measured ([Performance](#performance)).
 - **Safer writes:** a refused write leaves the tree untouched.
+
+## Lazy loading model types
+
+`types.union({ members: () => [...] })` calls `members` on every operation, so a type registered after the tree exists is accepted from then on. A bundler can then put each model in a separate chunk that loads when it is first needed.
+
+```ts
+import { type IAnyModelType, types } from "@jbrowse/mobx-state-tree"
+
+// The main bundle holds a loader per type, and no model.
+const loaders: Record<string, () => Promise<IAnyModelType>> = {
+  LinearView: () => import("./LinearView.ts").then(m => m.LinearView),
+  CircleView: () => import("./CircleView.ts").then(m => m.CircleView)
+}
+const loaded = new Map<string, IAnyModelType>()
+
+async function loadType(type: string) {
+  const loader = loaders[type]
+  if (!loader) {
+    throw new Error(`unknown view type "${type}"`)
+  }
+  if (!loaded.has(type)) {
+    loaded.set(type, await loader())
+  }
+}
+
+const AnyView = types.union({
+  name: "AnyView",
+  members: () => [...loaded.values()],
+  dispatcher: (snapshot: { type: string }) => {
+    const model = loaded.get(snapshot.type)
+    if (!model) {
+      throw new Error(`view type "${snapshot.type}" is not loaded`)
+    }
+    return model
+  }
+})
+
+const Session = types
+  .model("Session", { views: types.array(AnyView) })
+  .actions(self => ({
+    addView(snapshot: { type: string; id: string }) {
+      self.views.push(snapshot)
+    }
+  }))
+
+// Load every type the snapshot names, then create the tree.
+async function openSession(snapshot: {
+  views: { type: string; id: string }[]
+}) {
+  await Promise.all(snapshot.views.map(view => loadType(view.type)))
+  return Session.create(snapshot)
+}
+
+const session = await openSession({ views: [{ type: "LinearView", id: "v1" }] })
+
+await loadType("CircleView")
+session.addView({ type: "CircleView", id: "v2" })
+```
+
+- **Load before you create.** `create`, `applySnapshot` and `push` are synchronous, so each throws on a type that has not loaded. Await the loader for every type a snapshot names first.
+- **Give each model a literal `type` prop** that no other member uses, such as `type: types.literal("LinearView")`. The dispatcher and the error messages find the member by it.
+- **Import the model only through its loader.** A static import of the model, or a re-export from an index file, puts it back in the main bundle. `import type` is safe.
+- **Reuse the array when there are many types.** `members` runs often, so rebuild its array only when a type registers.
+
+JBrowse loads its view and display models this way: [`LazyStateModelElement.ts`](https://github.com/GMOD/jbrowse-components/blob/main/packages/core/src/pluggableElementTypes/LazyStateModelElement.ts) holds the loader, and `pluggableMstType` in [`PluginManager.ts`](https://github.com/GMOD/jbrowse-components/blob/main/packages/core/src/PluginManager.ts) builds the union.
 
 ## Added APIs
 
