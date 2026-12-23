@@ -117,11 +117,9 @@ function createFlowSpawner(name: string, generator: FunctionWithFlag) {
       parentActionEvent: parentActionContext
     }
 
-    const spawnerWithMw = spawner as FunctionWithFlag
     const boundGenerator = generator.bind(this)
 
-    function wrap(fn: FunctionWithFlag, type: IMiddlewareEventType, arg: any) {
-      fn.$mst_middleware = spawnerWithMw.$mst_middleware // pick up any middleware attached to the flow
+    function wrap(fn: (arg: any) => any, type: IMiddlewareEventType, arg: any) {
       return runWithActionContext(
         {
           ...contextBase,
@@ -137,8 +135,7 @@ function createFlowSpawner(name: string, generator: FunctionWithFlag) {
       const init = function asyncActionInit(...initArgs: any[]) {
         gen = boundGenerator(...initArgs)
         onFulfilled(undefined) // kick off the flow
-      } as FunctionWithFlag
-      init.$mst_middleware = spawnerWithMw.$mst_middleware
+      }
 
       runWithActionContext(
         {

@@ -42,7 +42,6 @@ export interface IMiddlewareEvent extends IActionContext {
 export type FunctionWithFlag = ((...args: any[]) => any) & {
   _isMSTAction?: boolean | undefined
   _isFlowAction?: boolean | undefined
-  $mst_middleware?: IMiddleware[] | undefined
 }
 
 /**
@@ -191,43 +190,6 @@ export function addMiddleware(
   return node.addMiddleWare(handler, includeHooks)
 }
 
-/**
- * Binds middleware to a specific action.
- *
- * Example:
- * ```ts
- * type.actions(self => {
- *   function takeA____() {
- *       self.toilet.donate()
- *       self.wipe()
- *       self.wipe()
- *       self.toilet.flush()
- *   }
- *   return {
- *     takeA____: decorate(atomic, takeA____)
- *   }
- * })
- * ```
- *
- * @param handler
- * @param fn
- * @param includeHooks
- * @returns The original function
- */
-export function decorate<T extends (...args: any[]) => any>(
-  handler: IMiddlewareHandler,
-  fn: T,
-  includeHooks = true
-): T {
-  const middleware: IMiddleware = { handler, includeHooks }
-  const f = fn as FunctionWithFlag
-  if (!f.$mst_middleware) {
-    f.$mst_middleware = []
-  }
-  f.$mst_middleware.push(middleware)
-  return fn
-}
-
 // mobx's action() allocates a wrapper and redefines its `name` on every call,
 // about a third of a typed write's cost when paid per invocation
 const mobxActions = new WeakMap<
@@ -249,12 +211,8 @@ class CollectedMiddlewares {
   private inArrayIndex = 0
   private middlewares: IMiddleware[][] = []
 
-  constructor(node: AnyObjectNode, fn: (...args: any[]) => any) {
+  constructor(node: AnyObjectNode) {
     // we just push middleware arrays into an array of arrays to avoid making copies
-    const mw = (fn as FunctionWithFlag).$mst_middleware
-    if (mw) {
-      this.middlewares.push(mw)
-    }
     let n: AnyObjectNode | null = node
     // Find all middlewares. Optimization: cache this?
     while (n) {
@@ -289,7 +247,7 @@ function runMiddleWares(
   baseCall: IMiddlewareEvent,
   originalFn: (...args: any[]) => any
 ): any {
-  const middlewares = new CollectedMiddlewares(node, originalFn)
+  const middlewares = new CollectedMiddlewares(node)
   // Short circuit
   if (middlewares.isEmpty) {
     return asMobxAction(originalFn)(...baseCall.args)

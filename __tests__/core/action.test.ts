@@ -1,6 +1,5 @@
 import { test, expect } from "vitest"
 import {
-  recordActions,
   types,
   getSnapshot,
   onAction,
@@ -11,8 +10,17 @@ import {
   cast,
   IMiddlewareEvent,
   ISerializedActionCall,
-  Instance
+  Instance,
+  IAnyStateTreeNode
 } from "../../src"
+
+function recordCalls(target: IAnyStateTreeNode) {
+  const calls: ISerializedActionCall[] = []
+  onAction(target, call => {
+    calls.push(call)
+  })
+  return calls
+}
 
 /// Simple action replay and invocation
 const Task = types
@@ -34,47 +42,40 @@ test("it should be possible to invoke a simple action", () => {
   expect(t1.toggle()).toBe(true)
   expect(t1.done).toBe(true)
 })
-test("it should be possible to record & replay a simple action", () => {
+test("it should be possible to record a simple action", () => {
   const t1 = Task.create()
-  const t2 = Task.create()
   expect(t1.done).toBe(false)
-  expect(t2.done).toBe(false)
-  const recorder = recordActions(t1)
+  const calls = recordCalls(t1)
   t1.toggle()
   t1.toggle()
   t1.toggle()
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     { name: "toggle", path: "", args: [] },
     { name: "toggle", path: "", args: [] },
     { name: "toggle", path: "", args: [] }
   ])
-  recorder.replay(t2)
-  expect(t2.done).toBe(true)
 })
-test("applying patches should be recordable and replayable", () => {
+test("applying patches should be recordable", () => {
   const t1 = Task.create()
-  const t2 = Task.create()
-  const recorder = recordActions(t1)
+  const calls = recordCalls(t1)
   expect(t1.done).toBe(false)
   applyPatch(t1, { op: "replace", path: "/done", value: true })
   expect(t1.done).toBe(true)
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     {
       name: "@APPLY_PATCHES",
       path: "",
       args: [[{ op: "replace", path: "/done", value: true }]]
     }
   ])
-  recorder.replay(t2)
-  expect(t2.done).toBe(true)
 })
 test("applying patches should be replacing the root store", () => {
   const t1 = Task.create()
-  const recorder = recordActions(t1)
+  const calls = recordCalls(t1)
   expect(t1.done).toBe(false)
   applyPatch(t1, { op: "replace", path: "", value: { done: true } })
   expect(t1.done).toBe(true)
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     {
       name: "@APPLY_PATCHES",
       path: "",
@@ -82,22 +83,19 @@ test("applying patches should be replacing the root store", () => {
     }
   ])
 })
-test("applying snapshots should be recordable and replayable", () => {
+test("applying snapshots should be recordable", () => {
   const t1 = Task.create()
-  const t2 = Task.create()
-  const recorder = recordActions(t1)
+  const calls = recordCalls(t1)
   expect(t1.done).toBe(false)
   applySnapshot(t1, { done: true })
   expect(t1.done).toBe(true)
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     {
       name: "@APPLY_SNAPSHOT",
       path: "",
       args: [{ done: true }]
     }
   ])
-  recorder.replay(t2)
-  expect(t2.done).toBe(true)
 })
 // Complex actions
 const Customer = types.model("Customer", {
@@ -138,7 +136,7 @@ function createTestStore() {
 }
 test("it should not be possible to pass a complex object", () => {
   const store = createTestStore()
-  const recorder = recordActions(store)
+  const calls = recordCalls(store)
   expect(store.customers[0].name).toBe("Mattia")
   store.orders[0].setCustomer(store.customers[0])
   expect(store.orders[0].customer!.name).toBe("Mattia")
@@ -156,7 +154,7 @@ test("it should not be possible to pass a complex object", () => {
       }
     ]
   })
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     {
       name: "setCustomer",
       path: "/orders/0",
@@ -178,9 +176,9 @@ if (process.env.NODE_ENV !== "production") {
 test("it should not be possible to pass the element of another tree", () => {
   const store1 = createTestStore()
   const store2 = createTestStore()
-  const recorder = recordActions(store2)
+  const calls = recordCalls(store2)
   store2.orders[0].setCustomer(store1.customers[0])
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     {
       name: "setCustomer",
       path: "/orders/0",
@@ -197,21 +195,20 @@ test("it should not be possible to pass an unserializable object", () => {
   const store = createTestStore()
   const circular = { a: null as any }
   circular.a = circular
-  const recorder = recordActions(store)
+  const calls = recordCalls(store)
   store.orders[0].noopSetCustomer(circular as any)
   store.orders[0].noopSetCustomer(Buffer.from("bla") as any)
 
   // fix for newer node versions, which include extra data on dev mode
   if (
-    recorder.actions[0].args![0].type.startsWith(
+    calls[0].args![0].type.startsWith(
       "TypeError: Converting circular structure to JSON"
     )
   ) {
-    recorder.actions[0].args![0].type =
-      "TypeError: Converting circular structure to JSON"
+    calls[0].args![0].type = "TypeError: Converting circular structure to JSON"
   }
 
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     {
       args: [
         {
@@ -236,14 +233,11 @@ test("it should not be possible to pass an unserializable object", () => {
 })
 test("it should be possible to pass a complex plain object", () => {
   const t1 = Task.create()
-  const t2 = Task.create()
-  const recorder = recordActions(t1)
+  const calls = recordCalls(t1)
   ;(t1 as any).toggle({ bla: ["nuff", ["said"]] }) // nonsense, but serializable!
-  expect(recorder.actions).toEqual([
+  expect(calls).toEqual([
     { name: "toggle", path: "", args: [{ bla: ["nuff", ["said"]] }] }
   ])
-  recorder.replay(t2)
-  expect(t2.done).toBe(true)
 })
 test("action should be bound", () => {
   const task = Task.create()
@@ -339,13 +333,14 @@ test("middleware events are correct", () => {
     return next(call)
   })
   a.a(7)
+  const id = events[0]!.id
   const event1 = {
     args: [7],
     context: {},
-    id: process.env.NODE_ENV !== "production" ? 29 : 28,
+    id,
     name: "a",
     parentId: 0,
-    rootId: process.env.NODE_ENV !== "production" ? 29 : 28,
+    rootId: id,
     allParentIds: [],
     tree: {},
     type: "action",
@@ -355,11 +350,11 @@ test("middleware events are correct", () => {
   const event2 = {
     args: [14],
     context: {},
-    id: process.env.NODE_ENV !== "production" ? 30 : 29,
+    id: id + 1,
     name: "b",
-    parentId: process.env.NODE_ENV !== "production" ? 29 : 28,
-    rootId: process.env.NODE_ENV !== "production" ? 29 : 28,
-    allParentIds: [process.env.NODE_ENV !== "production" ? 29 : 28],
+    parentId: id,
+    rootId: id,
+    allParentIds: [id],
     tree: {},
     type: "action",
     parentEvent: event1,

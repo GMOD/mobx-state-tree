@@ -2,13 +2,13 @@ import { test, expect } from "vitest"
 import { configure, reaction } from "mobx"
 import {
   addMiddleware,
-  decorate,
   destroy,
   flow,
   IMiddlewareEvent,
   IMiddlewareEventType,
   IMiddlewareHandler,
-  recordActions,
+  ISerializedActionCall,
+  onAction,
   toGenerator,
   // TODO: export IRawActionCall
   toGeneratorFunction,
@@ -195,7 +195,7 @@ test("typings 2", async () => {
   expect(x1).toBe(23)
   expect(x2).toBe(24)
 })
-test("recordActions should only emit invocation", async () => {
+test("onAction only reports the call that starts a flow", async () => {
   let calls = 0
   const M = types
     .model({
@@ -212,10 +212,12 @@ test("recordActions should only emit invocation", async () => {
       }
     })
   const m1 = M.create({ title: "test " })
-  const recorder = recordActions(m1)
+  const actions: ISerializedActionCall[] = []
+  onAction(m1, action => {
+    actions.push(action)
+  })
   await m1.a("x")
-  recorder.stop()
-  expect(recorder.actions).toEqual([
+  expect(actions).toEqual([
     {
       args: ["x"],
       name: "a",
@@ -223,9 +225,6 @@ test("recordActions should only emit invocation", async () => {
     }
   ])
   expect(calls).toBe(1)
-  recorder.replay(m1)
-  await delay(50, null)
-  expect(calls).toBe(2)
 })
 test("can handle nested async actions", async () => {
   // tslint:disable-next-line:no-shadowed-variable
@@ -244,10 +243,12 @@ test("can handle nested async actions", async () => {
     ["DRINKING BLACK"]
   )
 })
-test("can handle nested async actions when using decorate", async () => {
+test("middleware sees each step of a flow that waits on another flow", async () => {
   const events: [IMiddlewareEventType, string][] = []
   const middleware: IMiddlewareHandler = (call, next) => {
-    events.push([call.type, call.name])
+    if (call.name === "act") {
+      events.push([call.type, call.name])
+    }
     return next(call)
   }
   // tslint:disable-next-line:no-shadowed-variable
@@ -260,9 +261,11 @@ test("can handle nested async actions when using decorate", async () => {
     const act = flow(function* act(value: string) {
       return yield uppercase(value)
     })
-    return { act: decorate(middleware, act) }
+    return { act }
   })
-  const res = await Todo.create().act("x")
+  const todo = Todo.create()
+  addMiddleware(todo, middleware)
+  const res = await todo.act("x")
   expect(res).toBe("X")
   expect(events.map(([type]) => type)).toEqual([
     "action",

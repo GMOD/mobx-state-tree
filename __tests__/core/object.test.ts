@@ -7,7 +7,6 @@ import {
   onPatch,
   onAction,
   applyPatch,
-  applyAction,
   applySnapshot,
   getSnapshot,
   unprotect,
@@ -318,21 +317,6 @@ test("it should emit action calls", () => {
   onAction(doc, action => actions.push(action))
   doc.setTo("universe")
   expect(actions).toEqual([{ name: "setTo", path: "", args: ["universe"] }])
-})
-test("it should apply action call", () => {
-  const { Factory } = createTestFactories()
-  const doc = Factory.create()
-  applyAction(doc, { name: "setTo", path: "", args: ["universe"] })
-  expect(getSnapshot(doc)).toEqual({ to: "universe" })
-})
-test("it should apply actions calls", () => {
-  const { Factory } = createTestFactories()
-  const doc = Factory.create()
-  applyAction(doc, [
-    { name: "setTo", path: "", args: ["mars"] },
-    { name: "setTo", path: "", args: ["universe"] }
-  ])
-  expect(getSnapshot(doc)).toEqual({ to: "universe" })
 })
 // === COMPUTED VALUES ===
 test("it should have computed properties", () => {

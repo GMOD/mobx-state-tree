@@ -690,7 +690,6 @@ export class ModelType<
       // while still allowing the middlewares to register them
       const boundAction = action2.bind(actions)
       boundAction._isFlowAction = action2._isFlowAction ?? false
-      boundAction.$mst_middleware = action2.$mst_middleware
       const actionInvoker = createActionInvoker(node, name, boundAction)
       actions[name] = actionInvoker
 

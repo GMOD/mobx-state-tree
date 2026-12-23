@@ -11,7 +11,6 @@ import {
   clone,
   getType,
   getChildType,
-  recordActions,
   recordPatches,
   types,
   destroy,
@@ -330,47 +329,6 @@ test("it can record and replay patches", () => {
   recorder.replay(target)
   expect(getSnapshot(source)).toEqual(getSnapshot(target))
 })
-// === RECORD ACTIONS ===
-test("it can record and replay actions", () => {
-  const Row = types
-    .model({
-      article_id: 0
-    })
-    .actions(self => {
-      function setArticle(article_id: number) {
-        self.article_id = article_id
-      }
-      return {
-        setArticle
-      }
-    })
-  const Document = types
-    .model({
-      customer_id: 0,
-      rows: types.optional(types.array(Row), [])
-    })
-    .actions(self => {
-      function setCustomer(customer_id: number) {
-        self.customer_id = customer_id
-      }
-      function addRow() {
-        self.rows.push(Row.create())
-      }
-      return {
-        setCustomer,
-        addRow
-      }
-    })
-  const source = Document.create()
-  const target = Document.create()
-  const recorder = recordActions(source)
-  source.setCustomer(1)
-  source.addRow()
-  source.rows[0].setArticle(1)
-  recorder.replay(target)
-  expect(getSnapshot(source)).toEqual(getSnapshot(target))
-})
-
 test("Liveliness issue #683", () => {
   const User = types.model({ id: types.identifierNumber, name: types.string })
 

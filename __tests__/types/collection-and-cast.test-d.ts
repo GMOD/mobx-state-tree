@@ -1,10 +1,8 @@
 // Type-only tests, checked by `pnpm test:types`, not by vitest.
 
 import {
-  applyAction,
   castToReferenceSnapshot,
   castToSnapshot,
-  recordActions,
   types,
   type Instance,
   type ReferenceIdentifier,
@@ -60,7 +58,3 @@ assertType<
 type MaybeCast = ReturnType<typeof castToSnapshot<typeof maybeItem>>
 // @ts-expect-error negative control: the undefined is kept
 assertType<Eq<MaybeCast, ItemSnapshot>>(true)
-
-// --- recorded actions replay as they come back ---
-const recorder = recordActions(item)
-applyAction(item, recorder.actions)

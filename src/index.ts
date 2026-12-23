@@ -2,7 +2,6 @@
 export type {
   $EmptyObjectBrand,
   IActionContext,
-  IActionRecorder,
   IAnyComplexType,
   IAnyModelType,
   IAnyStateTreeNode,
@@ -79,7 +78,6 @@ export type {
 export {
   addDisposer,
   addMiddleware,
-  applyAction,
   applyPatch,
   applySnapshot,
   asArrayType,
@@ -91,7 +89,6 @@ export {
   castToReferenceSnapshot,
   castToSnapshot,
   clone,
-  decorate,
   destroy,
   detach,
   escapeJsonPath,
@@ -142,7 +139,6 @@ export {
   onPatch,
   onSnapshot,
   protect,
-  recordActions,
   recordPatches,
   resolveIdentifier,
   resolvePath,

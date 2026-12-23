@@ -1,19 +1,10 @@
-import { runInAction } from "mobx"
-
 import {
-  type IActionContext,
   type IAnyStateTreeNode,
   type IDisposer,
   addMiddleware,
-  applyPatch,
-  applySnapshot,
-  asArray,
-  assertArg,
   assertIsStateTreeNode,
   devMode,
-  fail,
   getRelativePathBetweenNodes,
-  getRunningActionContext,
   getStateTreeNode,
   getType,
   isArray,
@@ -22,7 +13,6 @@ import {
   isProtected,
   isRoot,
   isStateTreeNode,
-  tryResolve,
   warnError
 } from "../internal.ts"
 
@@ -30,14 +20,6 @@ export interface ISerializedActionCall {
   name: string
   path?: string
   args?: any[]
-}
-
-export interface IActionRecorder {
-  actions: ReadonlyArray<ISerializedActionCall>
-  readonly recording: boolean
-  stop(): void
-  resume(): void
-  replay(target: IAnyStateTreeNode): void
 }
 
 function serializeArgument(arg: any): any {
@@ -70,135 +52,11 @@ function serializeArgument(arg: any): any {
   }
 }
 
-function deserializeArgument(value: any): any {
-  if (value && typeof value === "object" && "$MST_DATE" in value) {
-    return new Date(value["$MST_DATE"])
-  }
-  return value
-}
-
 function serializeTheUnserializable(baseType: string) {
   return {
     $MST_UNSERIALIZABLE: true,
     type: baseType
   }
-}
-
-/**
- * Applies an action or a series of actions in a single MobX transaction.
- * Does not return any value
- * Takes an action description as produced by the `onAction` middleware.
- *
- * @param target
- * @param actions
- */
-export function applyAction(
-  target: IAnyStateTreeNode,
-  actions: ISerializedActionCall | readonly ISerializedActionCall[]
-): void {
-  // check all arguments
-  assertIsStateTreeNode(target, 1)
-  assertArg(actions, a => typeof a === "object", "object or array", 2)
-
-  runInAction(() => {
-    asArray(actions).forEach(action => baseApplyAction(target, action))
-  })
-}
-
-function baseApplyAction(
-  target: IAnyStateTreeNode,
-  action: ISerializedActionCall
-): any {
-  const resolvedTarget = tryResolve(target, action.path || "")
-  if (!resolvedTarget) {
-    throw fail(`Invalid action path: ${action.path || ""}`)
-  }
-  const node = getStateTreeNode(resolvedTarget)
-
-  // Reserved functions
-  if (action.name === "@APPLY_PATCHES") {
-    return applyPatch.call(null, resolvedTarget, action.args![0])
-  }
-  if (action.name === "@APPLY_SNAPSHOT") {
-    return applySnapshot.call(null, resolvedTarget, action.args![0])
-  }
-
-  if (!(typeof resolvedTarget[action.name] === "function")) {
-    throw fail(`Action '${action.name}' does not exist in '${node.path}'`)
-  }
-  return resolvedTarget[action.name](
-    ...(action.args ? action.args.map(deserializeArgument) : [])
-  )
-}
-
-/**
- * Small abstraction around `onAction` and `applyAction`, attaches an action listener to a tree and records all the actions emitted.
- * Returns an recorder object with the following signature:
- *
- * Example:
- * ```ts
- * export interface IActionRecorder {
- *      // the recorded actions
- *      actions: ISerializedActionCall[]
- *      // true if currently recording
- *      recording: boolean
- *      // stop recording actions
- *      stop(): void
- *      // resume recording actions
- *      resume(): void
- *      // apply all the recorded actions on the given object
- *      replay(target: IAnyStateTreeNode): void
- * }
- * ```
- *
- * The optional filter function allows to skip recording certain actions.
- *
- * @param subject
- * @returns
- */
-export function recordActions(
-  subject: IAnyStateTreeNode,
-  filter?: (
-    action: ISerializedActionCall,
-    actionContext: IActionContext | undefined
-  ) => boolean
-): IActionRecorder {
-  // check all arguments
-  assertIsStateTreeNode(subject, 1)
-
-  const actions: ISerializedActionCall[] = []
-  const listener = (call: ISerializedActionCall) => {
-    const recordThis = filter ? filter(call, getRunningActionContext()) : true
-    if (recordThis) {
-      actions.push(call)
-    }
-  }
-
-  let disposer: IDisposer | undefined
-  const recorder: IActionRecorder = {
-    actions,
-    get recording() {
-      return !!disposer
-    },
-    stop() {
-      if (disposer) {
-        disposer()
-        disposer = undefined
-      }
-    },
-    resume() {
-      if (disposer) {
-        return
-      }
-      disposer = onAction(subject, listener)
-    },
-    replay(target) {
-      applyAction(target, actions)
-    }
-  }
-
-  recorder.resume()
-  return recorder
 }
 
 /**
