@@ -1,3 +1,42 @@
+## [7.0.0](https://github.com/GMOD/mobx-state-tree/compare/v6.10.1...v7.0.0) (2026-12-23)
+
+### Bug Fixes
+
+- Put gives a value with an optional identifier the tree's environment ([797f344](https://github.com/GMOD/mobx-state-tree/commit/797f344a0ac1cd794907be0c733572717a231a9f))
+- Array elements keep their node under a wrapped model ([44554cb](https://github.com/GMOD/mobx-state-tree/commit/44554cbb62aa7c2896ff03f4e1b76657e9c021d2))
+- Writing NaN over NaN changes nothing ([9ee8bf8](https://github.com/GMOD/mobx-state-tree/commit/9ee8bf80ee2c558fa064bc8b8b0e82a0148154b1))
+- Merge props in one mapped type ([6aa8c23](https://github.com/GMOD/mobx-state-tree/commit/6aa8c23b5438e447f14ca629cac6db3e6e6efd4f))
+- Pick the same member with type checking off as with it on ([863620d](https://github.com/GMOD/mobx-state-tree/commit/863620dd95ca921be9e1292c3c788f7210885548))
+- The snapshot taken at death keeps its keys ([42faa6e](https://github.com/GMOD/mobx-state-tree/commit/42faa6e81d4f9a582106ddac7bf33e4d410699d7))
+
+### Documentation
+
+- List the known gaps that were found, reproduced and left unfixed ([653bb89](https://github.com/GMOD/mobx-state-tree/commit/653bb89c63579e0c83b66e8a6c4b4a7e6dd6f079))
+- Show how to load model types lazily with union members ([8eef5fd](https://github.com/GMOD/mobx-state-tree/commit/8eef5fdc09f0310b1e78f239b755fec33f109d22))
+- JBrowse runs with type checking on, and what the fork costs it ([c12c599](https://github.com/GMOD/mobx-state-tree/commit/c12c5990f1d108498141ff4a11d970c7e9f1c401))
+- Describe the 7.0 removals and how to replace them ([9dfbe7c](https://github.com/GMOD/mobx-state-tree/commit/9dfbe7cdb422c29db0ed4e6d2d4d920157ae129b))
+
+### Features
+
+- **BREAKING** Remove lazy, resilient, custom, extendInstance and the action trackers ([1a6b19f](https://github.com/GMOD/mobx-state-tree/commit/1a6b19f63f83a4da221750caf6fb117cc5358379))
+- **BREAKING** Remove applyAction, recordActions and decorate ([e0df074](https://github.com/GMOD/mobx-state-tree/commit/e0df074f47ac3e7b821afef92623cc176df73ab1))
+- **BREAKING** PostProcessor gets the snapshot alone ([7c3d708](https://github.com/GMOD/mobx-state-tree/commit/7c3d708523aebfffb087f3ab509c4b8d8aa17c55))
+
+### Other Changes
+
+- Delete CLAUDE.md files whose content the tree already shows ([b76f383](https://github.com/GMOD/mobx-state-tree/commit/b76f383bbf39edfd3a24e34c4ae34e1365d3c86b))
+
+### Performance Improvements
+
+- Do not re-validate unchanged children on reconcile ([c1555ea](https://github.com/GMOD/mobx-state-tree/commit/c1555eaa031ce89749f45dab12d467c849902204))
+- Keep plain entries, and an atom only for tracked reads ([bb3cc2d](https://github.com/GMOD/mobx-state-tree/commit/bb3cc2d2baeb3e2975a3b8f0fbf49b133670a37e))
+- Read node paths untracked when emitting a patch ([f199e79](https://github.com/GMOD/mobx-state-tree/commit/f199e793023823b955dc02080142ed4bf8dd5956))
+- Validate the member a snapshot's type names once ([01ca3eb](https://github.com/GMOD/mobx-state-tree/commit/01ca3eb28ad937847486ac95c07d8219f90d59d3))
+
+### Tests
+
+- Give the linear-time limits room on a busy machine ([b583962](https://github.com/GMOD/mobx-state-tree/commit/b583962df1da4ac95a7abb23b20ea87c49936d3d))
+
 ## [6.10.1](https://github.com/GMOD/mobx-state-tree/compare/v6.10.0...v6.10.1) (2026-11-18)
 
 ### Bug Fixes
