@@ -1,5 +1,5 @@
 import { vi, test, expect, describe } from "vitest"
-import { observable } from "mobx"
+import { observable, runInAction } from "mobx"
 import {
   addDisposer,
   types,
@@ -14,6 +14,7 @@ import {
   getType,
   onSnapshot,
   destroy,
+  isAlive,
   applySnapshot,
   IAnyType
 } from "../../src"
@@ -63,13 +64,11 @@ describe("snapshotProcessor", () => {
       let model: Instance<typeof Model>
       const Model = types.model({
         m: types.snapshotProcessor(M, {
-          postProcessor(sn, node): { x: number; val?: string } {
-            expect(node).toBeTruthy()
-
+          postProcessor(sn): { x: number; val?: string } {
             return {
               ...sn,
               x: Number(sn.x),
-              val: node.x
+              val: sn.x
             }
           }
         })
@@ -94,7 +93,7 @@ describe("snapshotProcessor", () => {
 
       const Model = types.model({
         m: types.snapshotProcessor(M, {
-          postProcessor(sn, node): { x: number; val: string } {
+          postProcessor(sn): { x: number; val: string } {
             return {
               ...sn,
               x: Number(sn.x),
@@ -184,8 +183,7 @@ describe("snapshotProcessor", () => {
     test("post processor", () => {
       const Model = types.model({
         m: types.snapshotProcessor(M, {
-          postProcessor(sn, node): number {
-            expect(node).toMatch(/5|6/)
+          postProcessor(sn): number {
             return Number(sn)
           }
         })
@@ -266,9 +264,7 @@ describe("snapshotProcessor", () => {
     test("post processor", () => {
       const Model = types.model({
         m: types.snapshotProcessor(M, {
-          postProcessor(sn, node): number[] {
-            expect(node).toBeDefined()
-            expect(node.length).toEqual(1)
+          postProcessor(sn): number[] {
             return sn.map(n => Number(n))
           }
         })
@@ -352,9 +348,7 @@ describe("snapshotProcessor", () => {
     test("post processor", () => {
       const Model = types.model({
         m: types.snapshotProcessor(M, {
-          postProcessor(sn, node): { x: number } {
-            expect(node.size).toBe(1)
-
+          postProcessor(sn): { x: number } {
             return {
               ...sn,
               x: Number(sn.x)
@@ -921,37 +915,29 @@ describe("snapshotProcessor", () => {
   }
 })
 
-test("destroying a never-read post-processed child runs its hooks as if it had been read", () => {
+test("serializing or destroying a never-read post-processed child runs no hooks", () => {
   const events: string[] = []
-  const Inner = types
-    .model("Inner", { x: 1 })
-    .volatile(() => ({ label: "" }))
-    .actions(self => ({
-      afterCreate() {
-        events.push("afterCreate")
-        self.label = "created"
-        addDisposer(self, () => events.push("disposer"))
-      },
-      afterAttach() {
-        events.push("afterAttach")
-      },
-      beforeDestroy() {
-        events.push("beforeDestroy")
-      }
-    }))
+  const Inner = types.model("Inner", { x: 1 }).actions(() => ({
+    afterCreate() {
+      events.push("afterCreate")
+    },
+    afterAttach() {
+      events.push("afterAttach")
+    },
+    beforeDestroy() {
+      events.push("beforeDestroy")
+    }
+  }))
   const Processed = types.snapshotProcessor(Inner, {
-    postProcessor: (sn, instance) => ({ ...sn, label: instance.label })
+    postProcessor: sn => ({ ...sn, label: `x is ${sn.x}` })
   })
   const Outer = types.model("Outer", { p: types.optional(Processed, {}) })
   const outer = Outer.create()
+  const snapshot = { p: { x: 1, label: "x is 1" } }
+  expect(getSnapshot(outer)).toEqual(snapshot)
   destroy(outer)
-  expect(events).toEqual([
-    "afterCreate",
-    "afterAttach",
-    "beforeDestroy",
-    "disposer"
-  ])
-  expect(getSnapshot(outer)).toEqual({ p: { x: 1, label: "created" } })
+  expect(events).toEqual([])
+  expect(getSnapshot(outer)).toEqual(snapshot)
 })
 
 test("post-processes an instance attached under it once", () => {
@@ -1046,3 +1032,125 @@ test.each([undefined, null])(
     expect(getSnapshot(store)).toEqual({ items: [{ id: "default", n: 0 }] })
   }
 )
+
+describe("a postProcessor sees each snapshot once", () => {
+  const Joined = types.snapshotProcessor(
+    types.model({ tags: types.array(types.string) }),
+    { postProcessor: sn => ({ tags: sn.tags.join(",") }) }
+  )
+
+  test("when a never-read child dies with its parent", () => {
+    const Parent = types.model({ items: types.array(Joined) })
+    const store = types
+      .model({ parent: types.maybe(Parent) })
+      .create({ parent: { items: [{ tags: ["a", "b"] }] } })
+    unprotect(store)
+    const parent = store.parent!
+    store.parent = undefined
+    expect(getSnapshot(parent)).toEqual({ items: [{ tags: "a,b" }] })
+  })
+
+  test("when the root is destroyed", () => {
+    const root = types
+      .model({ items: types.array(Joined) })
+      .create({ items: [{ tags: ["a", "b"] }] })
+    destroy(root)
+    expect(isAlive(root)).toBe(false)
+    expect(getSnapshot(root)).toEqual({ items: [{ tags: "a,b" }] })
+  })
+
+  test("when it changes its argument", () => {
+    const Doubled = types.snapshotProcessor(types.model({ n: 1 }), {
+      postProcessor(sn) {
+        const draft = sn as { n: number }
+        draft.n *= 2
+        return draft
+      }
+    })
+    const Parent = types.model({ item: types.optional(Doubled, {}) })
+    const store = types
+      .model({ parent: types.optional(Parent, {}), other: 0 })
+      .create({ parent: { item: { n: 3 } } })
+    unprotect(store)
+    const expected = { parent: { item: { n: 6 } } }
+    expect(getSnapshot(store)).toEqual({ ...expected, other: 0 })
+    expect(getSnapshot(store.parent)).toEqual(expected.parent)
+    expect(store.parent.item.n).toBe(3)
+    store.other = 1
+    expect(getSnapshot(store)).toEqual({ ...expected, other: 1 })
+  })
+})
+
+test("an empty map keeps its post-processed form once it is read", () => {
+  const Values = types.snapshotProcessor(types.map(types.number), {
+    postProcessor: sn => Object.values(sn)
+  })
+  const store = types
+    .model({ values: types.optional(Values, {}), other: 0 })
+    .create()
+  unprotect(store)
+  expect(getSnapshot(store)).toEqual({ values: [], other: 0 })
+  expect(store.values.size).toBe(0)
+  store.other = 1
+  expect(getSnapshot(store)).toEqual({ values: [], other: 1 })
+})
+
+test("a post-processed snapshot without keys to compare is not mistaken for the last one", () => {
+  const AsDate = types.snapshotProcessor(types.model({ ms: 0 }), {
+    postProcessor: sn => new Date(sn.ms)
+  })
+  const Parent = types.model({ at: types.optional(AsDate, {}) })
+  const store = types.model({ parent: types.optional(Parent, {}) }).create()
+  unprotect(store)
+  expect(getSnapshot(store).parent.at.getTime()).toBe(0)
+  store.parent.at.ms = 5
+  expect(getSnapshot(store).parent.at.getTime()).toBe(5)
+})
+
+test("a never-read node is post-processed again when an observable its postProcessor reads changes", () => {
+  const suffix = observable.box("a")
+  const Item = types.snapshotProcessor(types.model({ x: "" }), {
+    postProcessor: sn => ({ x: sn.x + suffix.get() })
+  })
+  const store = types
+    .model({ item: types.optional(Item, {}) })
+    .create({ item: { x: "1" } })
+  expect(getSnapshot(store)).toEqual({ item: { x: "1a" } })
+  runInAction(() => {
+    suffix.set("b")
+  })
+  expect(getSnapshot(store)).toEqual({ item: { x: "1b" } })
+})
+
+test("reading a post-processed node leaves its snapshot the same object", () => {
+  const Item = types.snapshotProcessor(types.model({ x: 1 }), {
+    postProcessor: sn => ({ y: sn.x })
+  })
+  const store = types.model({ items: types.array(Item) }).create({
+    items: [{}]
+  })
+  const before = getSnapshot(store)
+  expect(store.items[0]!.x).toBe(1)
+  expect(getSnapshot(store.items[0]!)).toBe(before.items[0])
+  expect(getSnapshot(store)).toBe(before)
+})
+
+test("a tree dies even when a postProcessor throws on its last snapshot", () => {
+  const Item = types.snapshotProcessor(
+    types.model({ label: types.maybe(types.string) }).actions(self => ({
+      afterCreate() {
+        self.label = "x"
+      }
+    })),
+    { postProcessor: sn => ({ label: sn.label!.toUpperCase() }) }
+  )
+  const root = types.model({ item: types.optional(Item, {}) }).create()
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    destroy(root)
+    expect(isAlive(root)).toBe(false)
+    expect(warn).toHaveBeenCalled()
+  } finally {
+    warn.mockRestore()
+  }
+})

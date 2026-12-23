@@ -24,6 +24,7 @@ import {
   getCurrentActionContext,
   getLivelinessChecking,
   getPath,
+  isPlainObject,
   normalizeIdentifier,
   resolveNodeByPathParts,
   splitJsonPath,
@@ -83,15 +84,20 @@ const snapshotReactionOptions = {
 // reaction serializing the whole tree at create time. Shared: mobx only reads it.
 const snapshotComputedOptions = { keepAlive: true }
 
+// Only plain objects and arrays compare by their entries: a postProcessor can
+// return anything, and a Date or a Map has no keys to tell two apart.
 function sameEntries(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true
   }
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) {
+  const comparable =
+    (Array.isArray(a) && Array.isArray(b)) ||
+    (isPlainObject(a) && isPlainObject(b))
+  if (!comparable) {
     return false
   }
-  const keysA = Object.keys(a)
-  const keysB = Object.keys(b)
+  const keysA = Object.keys(a as object)
+  const keysB = Object.keys(b as object)
   return (
     keysA.length === keysB.length &&
     keysA.every(
@@ -122,11 +128,11 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
   identifierCache?: IdentifierCache
   isProtectionEnabled = true
   middlewares?: IMiddleware[] | undefined
-  hasSnapshotPostProcessor = false
   // `type` is the inner type when a snapshotProcessor wraps this node, so
   // recreating it from its post-processed snapshot has to go through the
   // processor. Only processor-wrapped nodes carry the slot.
   declare snapshotProcessorType?: IAnyType
+  declare private _postProcessor?: (snapshot: any) => any
 
   private _applyPatches?: (patches: ReadonlyArray<IJsonPatch>) => void
 
@@ -507,9 +513,6 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
 
   // advantage of using computed for a snapshot is that nicely respects transactions etc.
   get snapshot(): S {
-    if (this.hasSnapshotPostProcessor) {
-      this.createObservableInstanceIfNeeded()
-    }
     return this._snapshotComputed.get()
   }
 
@@ -519,9 +522,9 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
    * Recompute+retrack the keepAlive snapshot computed if it has already run.
    * Needed whenever something changes what the snapshot would produce without
    * an observable mobx would track: flipping the (non-observable) observable-
-   * instance state, or SnapshotProcessor rewriting getSnapshot after
-   * construction (see snapshotProcessor._fixNode). If it never ran, there is
-   * nothing cached to go stale, so this is a no-op.
+   * instance state, or a snapshotProcessor adding its postProcessor after
+   * construction. If it never ran, there is nothing cached to go stale, so this
+   * is a no-op.
    */
   refreshMemoizedSnapshot(): void {
     if (this._snapshotComputedEvaluated) {
@@ -535,20 +538,47 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
       return this._snapshotUponDeath!
     }
     return this._observableInstanceState === ObservableInstanceLifecycle.CREATED
-      ? this._getActualSnapshot()
+      ? this._postProcess(this.type.getSnapshot(this))
       : this._getCachedInitialSnapshot()
   }
 
-  private _getActualSnapshot(): S {
-    return this.type.getSnapshot(this)
+  /**
+   * @internal
+   * @hidden
+   * Runs `postProcessor` over this node's snapshots, after any it already has.
+   * The snapshots the node caches, the one kept at death included, are
+   * post-processed ones, so no snapshot goes through a processor twice.
+   */
+  addPostProcessor(postProcessor: (snapshot: any) => any): void {
+    const inner = this._postProcessor
+    this._postProcessor = inner
+      ? snapshot => postProcessor(inner(snapshot))
+      : postProcessor
+    // the node may have been serialized before it moved under this processor
+    this._cachedInitialSnapshot = undefined
+    this._cachedInitialSnapshotCreated = false
+    this.refreshMemoizedSnapshot()
+  }
+
+  private _postProcess(snapshot: S): S {
+    const postProcessor = this._postProcessor
+    return postProcessor ? postProcessor(snapshot) : snapshot
   }
 
   private _getCachedInitialSnapshot(): S {
-    if (!this._cachedInitialSnapshotCreated) {
-      this._cachedInitialSnapshot = this.type.processInitialSnapshot(
-        this._childNodes
+    // A postProcessor can read observables and can change its argument, so it
+    // runs on every read and on a fresh snapshot.
+    if (!this._cachedInitialSnapshotCreated || this._postProcessor) {
+      const snapshot = this._postProcess(
+        this.type.processInitialSnapshot(this._childNodes)
       )
-      this._cachedInitialSnapshotCreated = true
+      if (
+        !this._cachedInitialSnapshotCreated ||
+        !sameEntries(snapshot, this._cachedInitialSnapshot)
+      ) {
+        this._cachedInitialSnapshot = snapshot
+        this._cachedInitialSnapshotCreated = true
+      }
     }
 
     return this._cachedInitialSnapshot!
@@ -753,13 +783,12 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     const children = this.getChildren()
     if (
       wasUninitialized &&
-      (this.hasSnapshotPostProcessor ||
-        children.some(
-          child =>
-            child instanceof ObjectNode &&
-            child._observableInstanceState !==
-              ObservableInstanceLifecycle.UNINITIALIZED
-        ))
+      children.some(
+        child =>
+          child instanceof ObjectNode &&
+          child._observableInstanceState !==
+            ObservableInstanceLifecycle.UNINITIALIZED
+      )
     ) {
       this.createObservableInstanceIfNeeded()
     }
@@ -802,8 +831,13 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     this.root.identifierCache!.notifyDied(this)
 
     // "kill" the computed prop and just store the last snapshot
-    const snapshot = this.snapshot
-    this._snapshotUponDeath = snapshot
+    try {
+      this._snapshotUponDeath = this.snapshot
+    } catch (e) {
+      // the children are dead already, so stopping here would leave this node
+      // alive over them
+      warnError(`${this} died without a snapshot, which threw: ${e}`)
+    }
 
     this._internalEvents?.clearAll()
 

@@ -531,14 +531,6 @@ test("children added by hooks that run at death are destroyed too", () => {
       events.push(`beforeDestroy ${self.n}`)
     }
   }))
-  const Processed = types.snapshotProcessor(
-    types.model("Holder", { leaf: types.optional(Leaf, {}) }).actions(self => ({
-      afterCreate() {
-        self.leaf = Leaf.create({ n: 1 })
-      }
-    })),
-    { postProcessor: sn => sn }
-  )
   const Trunk = types
     .model("Trunk", {
       branch: types.model("Branch", { leaf: Leaf }),
@@ -550,7 +542,6 @@ test("children added by hooks that run at death are destroyed too", () => {
       }
     }))
   const Root = types.model("Root", {
-    processed: types.optional(Processed, {}),
     trunk: types.maybe(Trunk)
   })
 
@@ -563,10 +554,8 @@ test("children added by hooks that run at death are destroyed too", () => {
     destroy(root)
     expect(isAlive(root)).toBe(false)
     expect(events.sort()).toEqual([
-      "beforeDestroy 1",
       "beforeDestroy 2",
       "beforeDestroy 3",
-      "disposer 1",
       "disposer 2",
       "disposer 3"
     ])

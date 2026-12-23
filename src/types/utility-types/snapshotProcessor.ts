@@ -4,7 +4,6 @@ import {
   ComplexType,
   type ExtractNodeType,
   type IAnyType,
-  type Instance,
   type IType,
   type IValidationContext,
   type IValidationResult,
@@ -95,37 +94,29 @@ class SnapshotProcessor<IT extends IAnyType, CustomC, CustomS> extends BaseType<
     }
   }
 
-  private postProcessSnapshot(
-    sn: IT["SnapshotType"],
-    node: this["N"]
-  ): this["S"] {
+  private postProcessSnapshot(sn: IT["SnapshotType"]): this["S"] {
     if (this._processors.postProcessor) {
-      return this._processors.postProcessor.call(
-        null,
-        sn,
-        node.storedValue
-      ) as any
+      return this._processors.postProcessor.call(null, sn) as any
     }
     return sn
   }
 
   private _fixNode(node: this["N"]): void {
+    const { postProcessor } = this._processors
     if (node instanceof ObjectNode) {
       // an instance created by this type and then attached under it again
-      // already post-processes; wrapping twice applies the processor twice
+      // already post-processes; adding it twice applies the processor twice
       if (node.snapshotProcessorType === this) {
         return
       }
       node.snapshotProcessorType = this
-      node.hasSnapshotPostProcessor = !!this._processors.postProcessor
-    }
-    const oldGetSnapshot = node.getSnapshot
-    node.getSnapshot = () =>
-      this.postProcessSnapshot(oldGetSnapshot.call(node), node) as any
-    // getSnapshot was just rewritten; refresh any snapshot already memoized for
-    // this node (e.g. it was serialized before being moved under this processor)
-    if (node instanceof ObjectNode) {
-      node.refreshMemoizedSnapshot()
+      if (postProcessor) {
+        node.addPostProcessor(postProcessor)
+      }
+    } else if (postProcessor) {
+      const oldGetSnapshot = node.getSnapshot
+      node.getSnapshot = () =>
+        this.postProcessSnapshot(oldGetSnapshot.call(node)) as any
     }
     if (!isUnionType(this._subtype)) {
       node.getReconciliationType = () => {
@@ -173,7 +164,7 @@ class SnapshotProcessor<IT extends IAnyType, CustomC, CustomS> extends BaseType<
 
   override getSnapshot(node: this["N"], applyPostProcess = true): this["S"] {
     const sn = this._subtype.getSnapshot(node)
-    return applyPostProcess ? this.postProcessSnapshot(sn, node) : sn
+    return applyPostProcess ? this.postProcessSnapshot(sn) : sn
   }
 
   isValidSnapshot(
@@ -253,10 +244,10 @@ export interface ISnapshotProcessors<IT extends IAnyType, CustomC, CustomS> {
    */
   preProcessor?(snapshot: CustomC): IT["CreationType"] | CustomC
   /**
-   * Function that transforms an output snapshot.
-   * @param snapshot
+   * Function that transforms an output snapshot. It can run before the node's
+   * instance exists, so it gets the snapshot alone.
    */
-  postProcessor?(snapshot: IT["SnapshotType"], node: Instance<IT>): CustomS
+  postProcessor?(snapshot: IT["SnapshotType"]): CustomS
 }
 
 /**
@@ -274,14 +265,14 @@ export interface ISnapshotProcessors<IT extends IAnyType, CustomC, CustomS> {
  *     // from snapshot to instance
  *     preProcessor(snapshot: BackendTodo) {
  *         return {
- *             text: sn.text || "";
+ *             text: snapshot.text || ""
  *         }
  *     },
  *
  *     // from instance to snapshot
- *     postProcessor(snapshot, node): BackendTodo {
+ *     postProcessor(snapshot): BackendTodo {
  *         return {
- *             text: !sn.text ? null : sn.text
+ *             text: snapshot.text || null
  *         }
  *     }
  * })

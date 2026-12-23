@@ -1571,69 +1571,6 @@ describe("ObjectNode", () => {
         expect(node.environment).not.toBe(env)
       })
     })
-    describe("hasSnapshotPostProcessor", () => {
-      it("returns false by default", () => {
-        const node = new ObjectNode(
-          TestModel as any,
-          null,
-          "",
-          {},
-          { title: "hello" }
-        )
-        expect(node.hasSnapshotPostProcessor).toBe(false)
-      })
-      it("returns false if there is a pre processor and no post processor", () => {
-        const NewType = t.model("NewType", {
-          title: t.string
-        })
-
-        const NewType2 = t.snapshotProcessor(NewType, {
-          preProcessor(sn: any) {
-            return { title: sn.title.toUpperCase() }
-          }
-        })
-
-        const instance = NewType2.create({ title: "hello" })
-        const node = instance.$treenode
-
-        expect(node.hasSnapshotPostProcessor).toBe(false)
-      })
-      it("returns true if there is a post processor", () => {
-        const NewType = t.model("NewType", {
-          title: t.string
-        })
-
-        const NewType2 = t.snapshotProcessor(NewType, {
-          postProcessor(sn: any, node: any) {
-            return { title: sn.title.toUpperCase() }
-          }
-        })
-
-        const instance = NewType2.create({ title: "hello" })
-        const node = instance.$treenode
-
-        expect(node.hasSnapshotPostProcessor).toBe(true)
-      })
-      it("returns true if there is a pre processor and a post processor", () => {
-        const NewType = t.model("NewType", {
-          title: t.string
-        })
-
-        const NewType2 = t.snapshotProcessor(NewType, {
-          preProcessor(sn: any) {
-            return { title: sn.title.toUpperCase() }
-          },
-          postProcessor(sn: any, node: any) {
-            return { title: sn.title.toUpperCase() }
-          }
-        })
-
-        const instance = NewType2.create({ title: "hello" })
-        const node = instance.$treenode
-
-        expect(node.hasSnapshotPostProcessor).toBe(true)
-      })
-    })
     describe("identifier", () => {
       describe("when the type has no identifier", () => {
         it("returns null", () => {
