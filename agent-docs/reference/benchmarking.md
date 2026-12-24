@@ -19,6 +19,8 @@ means. Each takes `<baselineDist> <newDist> [rounds]`:
   each sample sits near timer granularity.
 - `scripts/ab-editor.mjs`: an editor-shaped tree, pages of identified elements
   with ~60 props each.
+- `scripts/ab-scaling.mjs`: array and union operations at two sizes each, for
+  changes in how cost grows with n. About a minute against upstream.
 
 None of these harnesses turn type checking on, but JBrowse runs production with
 `setTypeChecking(true)`. Call it on both builds to measure what JBrowse runs.

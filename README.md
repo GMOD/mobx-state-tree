@@ -11,7 +11,7 @@ Fork of [mobx-state-tree](https://mobx-state-tree.js.org) v5.4.2 for [JBrowse 2]
 
 - **Lazy loading and plugins:** a model can load on demand from a separate bundle chunk, or from a plugin, after the tree exists ([Lazy loading model types](#lazy-loading-model-types)).
 - **Smaller snapshots:** `types.stripDefault` drops a key from the snapshot while it holds the default value.
-- **Faster at scale:** array replacement, `applySnapshot`, `onSnapshot` and type construction are 2x to 35x faster in the cases measured ([Performance](#performance)).
+- **Faster at scale:** array replacement, `applySnapshot`, `onSnapshot` and type construction are 2x to over 100x faster in the cases measured ([Performance](#performance)).
 - **Safer writes:** a refused write leaves the tree untouched.
 
 ## Lazy loading model types
@@ -110,7 +110,7 @@ Details in [docs/behavior-changes.md](https://github.com/GMOD/mobx-state-tree/bl
 
 Details in [docs/performance.md](https://github.com/GMOD/mobx-state-tree/blob/main/docs/performance.md).
 
-- Keyed array reconcile is linear: 10x at n=1000.
+- Array updates scale linearly. Against upstream 9.0.5 at 4,000 elements, replacing every model is ~11x faster, `push` one at a time 8x or more, and reversing strings over 100x.
 - Type construction is ~2.4x faster, and no-options unions are interned: −34% heap.
 - `onSnapshot` and `getSnapshot` reads are ~2x faster, and the `onSnapshot` reaction dies with its last listener.
 - The validation-result cache is gone.
