@@ -1067,3 +1067,44 @@ describe("a write that throws", () => {
     expect(() => (box.item = { v: 2 } as any)).toThrow()
   })
 })
+
+describe("a detach refused because its slot cannot be empty", () => {
+  // with it off, the slot takes a node built from undefined
+  beforeEach(() => {
+    setTypeChecking(true)
+  })
+  afterEach(() => {
+    setTypeChecking(undefined)
+  })
+
+  test("leaves identifiers and safe references alone", () => {
+    const Store = types.model({ item: Item, safe: types.safeReference(Item) })
+    const store = Store.create({ item: { id: "x" }, safe: "x" })
+    unprotect(store)
+    const { item } = store
+
+    expect(() => detach(item)).toThrow()
+
+    expect(store.item).toBe(item)
+    expect(isAlive(item)).toBe(true)
+    expect(resolveIdentifier(Item, store, "x")).toBe(item)
+    expect(store.safe).toBe(item)
+  })
+
+  test("leaves identifiers alone when its beforeDetach hook ran first", () => {
+    const Hooked = types
+      .model("Hooked", { id: types.identifier, item: Item })
+      .actions(() => ({ beforeDetach() {} }))
+    const Store = types.model({ hooked: Hooked, ref: types.reference(Item) })
+    const store = Store.create({
+      hooked: { id: "h", item: { id: "x" } },
+      ref: "x"
+    })
+    unprotect(store)
+
+    expect(() => detach(store.hooked)).toThrow()
+
+    expect(resolveIdentifier(Hooked, store, "h")).toBe(store.hooked)
+    expect(store.ref).toBe(store.hooked.item)
+  })
+})

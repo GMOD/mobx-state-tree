@@ -456,6 +456,7 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
       typeof (this.storedValue as any)?.[Hook.beforeDetach] !== "function"
     ) {
       this.parent.assertWritable({ subpath: this.subpath })
+      this.parent.type.assertRemovable(this.subpath)
     }
 
     if (removeFromParent) {
@@ -482,10 +483,19 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
     try {
       const root = this.root
       const newEnv = root.environment
-      const newIdCache = root.identifierCache!.splitCache(this)
+      const rootIdCache = root.identifierCache!
+      const newIdCache = rootIdCache.splitCache(this)
 
       if (removeFromParent) {
-        this.parent.removeChild(this.subpath)
+        const { parent } = this
+        try {
+          parent.removeChild(this.subpath)
+        } catch (e) {
+          if (parent.getChildren().includes(this)) {
+            rootIdCache.mergeCache(newIdCache)
+          }
+          throw e
+        }
       }
       this.baseSetParent(null, "")
       this.environment = newEnv
@@ -572,7 +582,7 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
       this._ownEnvironment = this.environment
       try {
         this.environment = undefined // will use root's
-        newParent.assertAttachable().mergeCache(this)
+        newParent.assertAttachable().mergeCache(this.identifierCache!)
         this.baseSetParent(newParent, subpath)
         // a parent still being built, and so are the ones above it
         for (

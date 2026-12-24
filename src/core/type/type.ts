@@ -515,6 +515,9 @@ export abstract class ComplexType<C, S, T> extends BaseType<
   ): void
   abstract removeChild(node: this["N"], subpath: string): void
 
+  // throws if removeChild would be refused because the slot cannot be empty
+  assertRemovable(_subpath: string): void {}
+
   isMatchingSnapshotId(current: this["N"], snapshot: C): boolean {
     return (
       !current.identifierAttribute ||

@@ -1056,6 +1056,10 @@ export class ModelType<
     return EMPTY_OBJECT as this["C"]
   }
 
+  override assertRemovable(subpath: string) {
+    typecheckInternal(this.properties[subpath]!, undefined)
+  }
+
   removeChild(node: this["N"], subpath: string) {
     ;(node.storedValue as any)[subpath] = undefined
   }

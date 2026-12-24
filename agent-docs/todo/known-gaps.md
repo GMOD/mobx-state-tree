@@ -28,6 +28,13 @@ an invalidation watch.
   `delete`, `clear`, `replace`, a snapshot without the key or `destroy`. The
   entry is out of the map by the time it dies, and `removeRef` patches it by its
   path from the root.
+- **A refused detach clears the `safeReference`s to the node it leaves in
+  place.** Detaching from a slot that cannot be empty, such as a
+  `types.union(Leaf, Other)` property, throws and keeps the node and its
+  identifiers, but only after its references were told it is leaving.
+  `ModelType.assertRemovable` refuses first by validating `undefined`, which
+  does nothing with type checking off. A node with a `beforeDetach` hook skips
+  that check, so it loses them in development too.
 - **A reused scalar node keeps its old subpath after a reorder.**
   `SimpleType.reconcile` (`src/core/type/type.ts`) returns the reused node
   without calling `setParent`, so reversing an array of primitives or frozen

@@ -78,8 +78,8 @@ export class IdentifierCache {
     }
   }
 
-  mergeCache(node: AnyObjectNode) {
-    for (const { nodes } of node.identifierCache!.entries.values()) {
+  mergeCache(cache: IdentifierCache) {
+    for (const { nodes } of cache.entries.values()) {
       for (const child of nodes) {
         this.addNodeToCache(child)
       }
