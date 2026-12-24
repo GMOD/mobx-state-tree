@@ -8,6 +8,7 @@ import {
   _interceptReads,
   action,
   intercept,
+  isObservableMap,
   observe,
   values
 } from "mobx"
@@ -185,6 +186,19 @@ class MSTMap<IT extends IAnyType> extends ObservableMap<string, any> {
 
   override set(key: string, value: ExtractCSTWithSTN<IT>): this {
     return super.set(`${key}`, value)
+  }
+
+  // mobx looks each key it was given up again after set(), so a numeric key,
+  // which is stored as a string, would be dropped from the result
+  override replace(values: any): this {
+    const isEntries =
+      Array.isArray(values) || values instanceof Map || isObservableMap(values)
+    super.replace(
+      isEntries
+        ? new Map(Array.from(values, ([key, value]) => [`${key}`, value]))
+        : values
+    )
+    return this
   }
 
   put(value: ExtractCSTWithSTN<IT>): IT["Type"] {

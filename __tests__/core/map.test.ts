@@ -661,3 +661,32 @@ test("a map that died keeps its keys in its last snapshot", () => {
     items: { x: { n: 1 }, y: { n: 2 } }
   })
 })
+
+test("replace keeps entries given under numeric keys", () => {
+  const store = types.map(types.number).create({ 1: 5, 3: 0 })
+  unprotect(store)
+  const patches: IJsonPatch[] = []
+  onPatch(store, p => patches.push(p))
+
+  store.replace(
+    new Map([
+      [2, 7],
+      [1, 6]
+    ])
+  )
+
+  expect([...store.entries()]).toEqual([
+    ["2", 7],
+    ["1", 6]
+  ])
+  expect(getSnapshot(store)).toEqual({ 1: 6, 2: 7 })
+  // key 1 is still there, so it is updated in place
+  expect(patches).toEqual([
+    { op: "remove", path: "/3" },
+    { op: "add", path: "/2", value: 7 },
+    { op: "replace", path: "/1", value: 6 }
+  ])
+
+  store.replace([[4, 8]])
+  expect(getSnapshot(store)).toEqual({ 4: 8 })
+})
