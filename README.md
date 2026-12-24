@@ -112,7 +112,7 @@ Details in [docs/performance.md](https://github.com/GMOD/mobx-state-tree/blob/ma
 
 Against upstream 9.0.5:
 
-- Building JBrowse-shaped config types is 8-9x faster.
+- Building the model types for a large nested config (262 datasets, dozens of settings each) is 8-9x faster.
 - At 4,000 elements, replacing every model is 8x or more faster, `push` one at a time ~12x, and reversing strings ~70x.
 - A typed write is ~2x faster, and one under an `onSnapshot` listener 1.4x.
 - Undoing a large change with `applySnapshot` is ~2x slower, since changed elements are validated again.

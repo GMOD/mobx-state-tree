@@ -1,6 +1,8 @@
 # Performance choices
 
-The workload that drives these is JBrowse: hundreds of config-schema types built at startup, large arrays loaded through `applySnapshot`, and one typed write per frame while a view scrolls.
+The workload that drives these is [JBrowse](https://jbrowse.org) (a complex genome browser). It builds hundreds of model types at startup to describe its config, loads large arrays through `applySnapshot`, and makes one typed write per frame while a view scrolls.
+
+"JBrowse-shaped config" below means a deeply nested config with many dataset objects ("tracks"). Each track has its own model type with dozens of optional settings, and nested models for the ways to display it.
 
 - Numbers come from the harnesses in `scripts/`. `agent-docs/reference/benchmarking.md` explains how to run them and why one invocation resolves nothing under ~1.1x.
 - Each decision has an ADR with the measurement and what was tried and rejected.
@@ -9,7 +11,7 @@ Except in the "Choices" table, every ratio here is fork 7.0.1 against upstream `
 
 ## Biggest wins
 
-Building 262 JBrowse-shaped config schemas takes 25 ms against 200 ms upstream, 8-9x faster. Both builds use `types.optional` for this, since upstream has no `stripDefault`.
+Building the model types for a JBrowse-shaped config with 262 tracks takes 25 ms against 200 ms upstream, 8-9x faster. Both builds use `types.optional` for this, since upstream has no `stripDefault`.
 
 The array operations below cost O(n) per element or per write upstream, so the ratio grows with n. The arrays hold small models and have been read once.
 
