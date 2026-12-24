@@ -173,8 +173,8 @@ export interface IPatchRecorder {
  *      // apply all the recorded patches on the given target (the original subject if omitted)
  *      replay(target?: IAnyStateTreeNode): void
  *      // reverse apply the recorded patches on the given target  (the original subject if omitted)
- *      // stops the recorder if not already stopped
- *      undo(): void
+ *      // a recorder that is still recording records the undo too
+ *      undo(target?: IAnyStateTreeNode): void
  * }
  * ```
  *
@@ -577,7 +577,7 @@ export function isRoot(target: IAnyStateTreeNode): boolean {
 
 /**
  * Resolves a path relatively to a given object.
- * Returns undefined if no value can be found.
+ * Throws if the path does not resolve; `tryResolve` returns undefined instead.
  *
  * @param target
  * @param path escaped json path
