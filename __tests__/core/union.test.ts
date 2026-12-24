@@ -11,7 +11,8 @@ import {
   Instance,
   IAnyType,
   isStateTreeNode,
-  setTypeChecking
+  setTypeChecking,
+  unprotect
 } from "../../src"
 
 const createTestFactories = () => {
@@ -921,4 +922,23 @@ test("a recursive union validates each level of a snapshot once", () => {
     return checks
   }
   expect(checksAt(8)).toBe(checksAt(1))
+})
+
+test("an instance goes to a snapshotProcessor member of its type whose shape it does not match", () => {
+  // a post-processed child snapshot that its own type would refuse
+  const Child = types
+    .model("Child", { n: 0 })
+    .postProcessSnapshot(({ n }) => ({ n: `${n}` }))
+  const Parent = types.model("Parent", { child: Child })
+  const Other = types.model("Other", { name: types.string })
+  const Store = types.model({
+    item: types.maybe(types.union(types.snapshotProcessor(Parent, {}), Other))
+  })
+  const store = Store.create()
+  unprotect(store)
+  const parent = Parent.create({ child: {} })
+
+  store.item = parent
+
+  expect(store.item).toBe(parent)
 })

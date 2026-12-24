@@ -334,7 +334,8 @@ export class Union extends BaseType<any, any, any> {
             type => type !== reconcileCurrentType && accepts(type)
           )
     // a snapshotProcessor member judges an instance by its snapshot's shape, so
-    // an instance goes to a member of its own type first
+    // an instance goes to a member of its own type first, even one that refuses
+    // the shape because something below post-processes its snapshot
     let found: IAnyType | undefined
     if (isStateTreeNode(value)) {
       const nodeType = getStateTreeNode(value).type
@@ -346,7 +347,9 @@ export class Union extends BaseType<any, any, any> {
           return false
         }
       }
-      found = preferring(type => holdsNodeType(type) && fits(type))
+      found =
+        preferring(type => holdsNodeType(type) && fits(type)) ??
+        preferring(holdsNodeType)
     }
     found ??= preferring(fits)
     // With type checking off, a value no member accepts builds anyway, as the
