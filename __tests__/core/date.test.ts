@@ -1,5 +1,5 @@
 import { it, test, expect, describe } from "vitest"
-import { t } from "../../src"
+import { type IJsonPatch, applySnapshot, onPatch, t } from "../../src"
 import { Hook, NodeLifeCycle } from "../../src/internal"
 
 describe("types.date", () => {
@@ -353,4 +353,20 @@ describe("types.date", () => {
       })
     })
   })
+})
+
+test("applying the timestamp a date already has changes nothing", () => {
+  const Store = t.model({ date: t.Date, dates: t.array(t.Date), n: 0 })
+  const store = Store.create({ date: 5, dates: [7], n: 0 })
+  const { date } = store
+  const patches: IJsonPatch[] = []
+  onPatch(store, patch => patches.push(patch))
+
+  applySnapshot(store, { date: 5, dates: [7], n: 1 })
+
+  expect(patches).toEqual([{ op: "replace", path: "/n", value: 1 }])
+  expect(store.date).toBe(date)
+
+  applySnapshot(store, { date: 6, dates: [7], n: 1 })
+  expect(store.date).toEqual(new Date(6))
 })

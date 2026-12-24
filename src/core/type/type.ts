@@ -644,8 +644,10 @@ export abstract class SimpleType<C, S, T> extends BaseType<
     if (
       !current.isDetaching &&
       current.type === this &&
-      // NaN over NaN is unchanged too. Not Object.is, which tells 0 from -0
       (current.storedValue === newValue ||
+        // the timestamp of the Date it holds
+        (this.getSnapshot(current) as unknown) === newValue ||
+        // NaN over NaN is unchanged too. Not Object.is, which tells 0 from -0
         (Number.isNaN(newValue) && Number.isNaN(current.storedValue)))
     ) {
       return current
