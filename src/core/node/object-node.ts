@@ -208,7 +208,6 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
 
   private _observableInstanceState = ObservableInstanceLifecycle.UNINITIALIZED
   private _childNodes: IChildNodesMap
-  private _initialSnapshot: C
   private _cachedInitialSnapshot?: S | undefined
   private _cachedInitialSnapshotCreated = false
   private _snapshotComputed: IComputedValue<S>
@@ -244,7 +243,7 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
 
     this.unbox = this.unbox.bind(this)
 
-    this._initialSnapshot = freeze(initialValue)
+    const initialSnapshot = freeze(initialValue)
     this.identifierAttribute = complexType.identifierAttribute
 
     if (!parent) {
@@ -253,15 +252,15 @@ export class ObjectNode<C, S, T> extends BaseNode<C, S, T> {
 
     const childNodes: IChildNodesMap = {}
     try {
-      complexType.initializeChildNodes(this, childNodes, this._initialSnapshot)
+      complexType.initializeChildNodes(this, childNodes, initialSnapshot)
       this._childNodes = childNodes
 
       // identifier can not be changed during lifecycle of a node
       // so we safely can read it from initial snapshot
       this.identifier = null
       this.unnormalizedIdentifier = null
-      if (this.identifierAttribute && this._initialSnapshot) {
-        let id = (this._initialSnapshot as any)[this.identifierAttribute]
+      if (this.identifierAttribute && initialSnapshot) {
+        let id = (initialSnapshot as any)[this.identifierAttribute]
         if (id === undefined) {
           // try with the actual node if not (for optional identifiers)
           const childNode = this._childNodes[this.identifierAttribute]
