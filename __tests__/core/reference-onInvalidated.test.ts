@@ -833,3 +833,29 @@ describe("a reference created between a node's two finalizations", () => {
     expect(getSnapshot(holder.items)).toEqual([{ ref: undefined }])
   })
 })
+
+test("invalidId keeps the type of a numeric identifier, however the reference was set", () => {
+  const Item = types.model("Item", { id: types.identifierNumber })
+  const invalidIds: unknown[] = []
+  const Store = types.model({
+    item: types.maybe(Item),
+    ref: types.maybe(
+      types.reference(Item, {
+        onInvalidated(event) {
+          invalidIds.push(event.invalidId)
+          event.removeRef()
+        }
+      })
+    )
+  })
+  const fromSnapshot = Store.create({ item: { id: 1 }, ref: 1 })
+  unprotect(fromSnapshot)
+  const fromInstance = Store.create({ item: { id: 1 } })
+  unprotect(fromInstance)
+  fromInstance.ref = fromInstance.item
+
+  fromSnapshot.item = undefined
+  fromInstance.item = undefined
+
+  expect(invalidIds).toEqual([1, 1])
+})

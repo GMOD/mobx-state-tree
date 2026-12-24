@@ -20,7 +20,6 @@ import {
   createScalarNode,
   devMode,
   fail,
-  getIdentifier,
   getStateTreeNode,
   isModelType,
   isStateTreeNode,
@@ -394,9 +393,6 @@ export class IdentifierReferenceType<
     environment: any,
     initialValue: this["C"] | this["T"]
   ): this["N"] {
-    const identifier = isStateTreeNode(initialValue)
-      ? getIdentifier(initialValue)!
-      : initialValue
     const storedRef = new StoredReference(initialValue, this.targetType as any)
     const storedRefNode: this["N"] = createScalarNode(
       this,
@@ -408,7 +404,7 @@ export class IdentifierReferenceType<
     storedRef.node = storedRefNode
     this.watchTargetNodeForInvalidations(
       storedRefNode,
-      identifier as string,
+      storedRef.identifier,
       undefined
     )
     return storedRefNode
