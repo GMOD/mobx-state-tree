@@ -22,6 +22,15 @@ means. Each takes `<baselineDist> <newDist> [rounds]`:
 - `scripts/ab-scaling.mjs`: array and union operations at two sizes each, for
   changes in how cost grows with n. About a minute against upstream.
 
+On a busy machine, run any of them with
+`node --import ./scripts/cpu-clock.mjs scripts/ab-<name>.mjs ...`, which times
+CPU time in place of wall time. At load 40, one pair of builds read 0.63x, 1.63x
+and 1.06x by wall time and 1.03x to 1.06x by CPU time. CPU time counts the GC and
+JIT threads too, so do not compare its milliseconds with wall ones.
+
+`ab-config-schema.mjs` uses `types.optional` in both builds when one has no
+`stripDefault`, as upstream does not.
+
 None of these harnesses turn type checking on, but JBrowse runs production with
 `setTypeChecking(true)`. Call it on both builds to measure what JBrowse runs.
 

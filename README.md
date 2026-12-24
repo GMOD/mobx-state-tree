@@ -11,7 +11,7 @@ Fork of [mobx-state-tree](https://mobx-state-tree.js.org) v5.4.2 for [JBrowse 2]
 
 - **Lazy loading and plugins:** a model can load on demand from a separate bundle chunk, or from a plugin, after the tree exists ([Lazy loading model types](#lazy-loading-model-types)).
 - **Smaller snapshots:** `types.stripDefault` drops a key from the snapshot while it holds the default value.
-- **Faster at scale:** array replacement, `applySnapshot`, `onSnapshot` and type construction are 2x to over 100x faster in the cases measured ([Performance](#performance)).
+- **Faster at scale:** against upstream 9.0.5, building types is 8x faster, and updating a 4,000-element array is 4x to 70x faster in the cases measured ([Performance](#performance)).
 - **Safer writes:** a refused write leaves the tree untouched.
 
 ## Lazy loading model types
@@ -110,9 +110,17 @@ Details in [docs/behavior-changes.md](https://github.com/GMOD/mobx-state-tree/bl
 
 Details in [docs/performance.md](https://github.com/GMOD/mobx-state-tree/blob/main/docs/performance.md).
 
-- Array updates scale linearly. Against upstream 9.0.5 at 4,000 elements, replacing every model is ~11x faster, `push` one at a time 8x or more, and reversing strings over 100x.
-- Type construction is ~2.4x faster, and no-options unions are interned: −34% heap.
-- `onSnapshot` and `getSnapshot` reads are ~2x faster, and the `onSnapshot` reaction dies with its last listener.
+Against upstream 9.0.5:
+
+- Building JBrowse-shaped config types is 8-9x faster.
+- At 4,000 elements, replacing every model is 8x or more faster, `push` one at a time ~12x, and reversing strings ~70x.
+- A typed write is ~2x faster, and one under an `onSnapshot` listener 1.4x.
+- Undoing a large change with `applySnapshot` is ~2x slower, since changed elements are validated again.
+
+Also:
+
+- No-options unions are interned: −34% heap against the fork before that change.
+- The `onSnapshot` reaction dies with its last listener.
 - The validation-result cache is gone.
 
 ## Upgrading to 7.0

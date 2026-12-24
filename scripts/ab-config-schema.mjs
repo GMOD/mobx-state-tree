@@ -12,12 +12,13 @@ const [, , baseDir, newDir, roundsArg] = process.argv
 const ROUNDS = Number(roundsArg || 25)
 const N = Number(process.env.N_TRACKS || 262)
 
-async function makeWorkload(distDir) {
-  const mod = await import(
+const load = distDir =>
+  import(
     new URL(`${distDir}/mobx-state-tree.mjs`, `file://${process.cwd()}/`).href
   )
-  const { types, setDevMode } = mod
-  setDevMode(false)
+
+function makeWorkload({ types, setDevMode }, withDefault) {
+  setDevMode?.(false)
 
   const JexlStringType = types.refinement("JexlString", types.string, s =>
     typeof s === "string" ? s.startsWith("jexl:") : false
@@ -58,7 +59,7 @@ async function makeWorkload(distDir) {
 
   const ConfigSlot = i => {
     const { model, def } = slotTypes[i % slotTypes.length]
-    return types.stripDefault(types.union(JexlStringType, model), def)
+    return types[withDefault](types.union(JexlStringType, model), def)
   }
 
   const HOOKS = 3
@@ -85,7 +86,7 @@ async function makeWorkload(distDir) {
         }
       }))
     m = m.preProcessSnapshot(sn => sn)
-    return types.stripDefault(m, { type: modelName, trackId: "placeholderId" })
+    return types[withDefault](m, { type: modelName, trackId: "placeholderId" })
   }
 
   return () => {
@@ -102,8 +103,15 @@ async function makeWorkload(distDir) {
   }
 }
 
-const a = await makeWorkload(baseDir)
-const b = await makeWorkload(newDir)
+const base = await load(baseDir)
+const next = await load(newDir)
+// upstream has no stripDefault: when a build lacks it, both use optional
+const withDefault =
+  base.types.stripDefault && next.types.stripDefault
+    ? "stripDefault"
+    : "optional"
+const a = makeWorkload(base, withDefault)
+const b = makeWorkload(next, withDefault)
 
 const time = fn => {
   const t = performance.now()
