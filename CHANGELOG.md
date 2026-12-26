@@ -1,3 +1,24 @@
+## [7.0.2](https://github.com/GMOD/mobx-state-tree/compare/upstream-v7.0.1...v7.0.2) (2026-12-26)
+
+### Bug Fixes
+
+- Replace keeps entries given under numeric keys ([dc9fab5](https://github.com/GMOD/mobx-state-tree/commit/dc9fab5e6d0e4f2c21b8cb5aeba2c37d338df810))
+- OnInvalidated gets a numeric identifier as a number ([6308d12](https://github.com/GMOD/mobx-state-tree/commit/6308d121226da9aa1c46847d3751c85cff85a3fb))
+- An instance goes to a processor member that refuses its snapshot's shape ([9f56bee](https://github.com/GMOD/mobx-state-tree/commit/9f56bee922a50dca8c42375c6a8d4ffbb8177f0a))
+- Applying the timestamp a Date already has changes nothing ([d56a85e](https://github.com/GMOD/mobx-state-tree/commit/d56a85eb64f8128d2cd886f48ea464ecbd2fa534))
+- A detach refused by its slot keeps the subtree's identifiers ([1347614](https://github.com/GMOD/mobx-state-tree/commit/1347614acbe30ede3cc4a048988c461f784aef91))
+
+### Documentation
+
+- Table the wins that grow with size, with a harness for them ([3c6b93d](https://github.com/GMOD/mobx-state-tree/commit/3c6b93dcc076c730aa8d985c0a44eed2fdea2c06))
+- Measure every upstream ratio on 7.0.1 against 9.0.5, by CPU time ([0bab0e0](https://github.com/GMOD/mobx-state-tree/commit/0bab0e0438bdd4c0e83277377ce50b33b42ecd34))
+- Say what JBrowse and a JBrowse-shaped config are ([87c947c](https://github.com/GMOD/mobx-state-tree/commit/87c947c5f69eb2d7bf9a074a41d30bf8b99eefb6))
+- ResolvePath throws, and undo leaves a recorder recording ([13996b1](https://github.com/GMOD/mobx-state-tree/commit/13996b17a0eec0fdeeb603a75dadad152f52325a))
+
+### Performance Improvements
+
+- A node lets go of the snapshot it was built from ([d0476c6](https://github.com/GMOD/mobx-state-tree/commit/d0476c616a47007692d200d3d83afc17754a021a))
+
 ## [7.0.1](https://github.com/GMOD/mobx-state-tree/compare/v7.0.0...v7.0.1) (2026-12-23)
 
 ### Bug Fixes
